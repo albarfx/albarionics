@@ -123,7 +123,7 @@ void TestHealthEndpoint(RestClient* client)
    Print("\n🏥 Test 2: Health Check Endpoint");
    Print("----------------------------------");
    
-   HttpResponse response = client.Get("/api/v1/health");
+   HttpResponse response = client.Get("/health");
    
    if(response.success && response.status_code == 200)
    {
@@ -170,7 +170,7 @@ void TestAccountEndpoints(RestClient* client, TradingUtils* utils)
    full_data += "\"test_mode\":true";
    full_data += "}";
    
-   HttpResponse response = client.Post("/api/v1/accounts/sync", full_data);
+   HttpResponse response = client.Post("/api/v1/accounts/", full_data);
    
    if(response.success)
    {
@@ -213,7 +213,7 @@ void TestTradingEndpoints(RestClient* client, TradingUtils* utils)
    Print("------------------------------------------");
    
    // Test trades list endpoint
-   HttpResponse trades_response = client.Get("/api/v1/trades/");
+   HttpResponse trades_response = client.Get("/api/v1/trading/trades");
    
    if(trades_response.success)
    {
@@ -242,7 +242,7 @@ void TestTradingEndpoints(RestClient* client, TradingUtils* utils)
    demo_trade += "\"test_mode\":true";
    demo_trade += "}";
    
-   HttpResponse create_response = client.Post("/api/v1/trades/", demo_trade);
+   HttpResponse create_response = client.Post("/api/v1/trading/trades", demo_trade);
    
    if(create_response.success)
    {
@@ -281,7 +281,7 @@ void TestErrorHandling(RestClient* client)
    }
    
    // Test malformed JSON
-   HttpResponse malformed_response = client.Post("/api/v1/trades/", "invalid json data");
+   HttpResponse malformed_response = client.Post("/api/v1/trading/trades", "invalid json data");
    
    if(malformed_response.status_code >= 400 && malformed_response.status_code < 500)
    {
@@ -308,7 +308,7 @@ void TestPerformance(RestClient* client)
    
    for(int i = 0; i < test_count; i++)
    {
-      HttpResponse response = client.Get("/api/v1/health");
+      HttpResponse response = client.Get("/health");
       if(response.success)
       {
          successful_requests++;

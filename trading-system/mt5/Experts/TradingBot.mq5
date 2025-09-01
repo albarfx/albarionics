@@ -217,7 +217,7 @@ void SendHeartbeat()
    heartbeat_data += "\"orders_count\":" + IntegerToString(OrdersTotal());
    heartbeat_data += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/heartbeat", heartbeat_data);
+   HttpResponse response = g_api_client.Post("/health", heartbeat_data);
    
    if(response.success)
    {
@@ -260,7 +260,7 @@ void SendAccountInfo()
    full_data += "\"orders_count\":" + IntegerToString(OrdersTotal());
    full_data += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/accounts/sync", full_data);
+   HttpResponse response = g_api_client.Post("/api/v1/accounts/", full_data);
    
    if(response.success)
    {
@@ -282,7 +282,7 @@ void ProcessApiRequests()
       return;
    
    // Check for pending trade requests
-   HttpResponse response = g_api_client.Get("/api/v1/trades/pending?magic=" + IntegerToString(MAGIC_NUMBER));
+   HttpResponse response = g_api_client.Get("/api/v1/trading/trades");
    
    if(response.success && StringLen(response.body) > 10)
    {
@@ -681,7 +681,7 @@ void SendOrderError(string json_data, string error_message)
    error_json += "\"request_id\":\"" + request_id + "\"";
    error_json += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/trades/result", error_json);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/trades", error_json);
    
    if(!response.success)
    {
@@ -708,7 +708,7 @@ void SendTradeResult(const ApiTradeResult &result)
    result_json += "\"magic_number\":" + IntegerToString(MAGIC_NUMBER);
    result_json += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/trades/result", result_json);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/trades", result_json);
    
    if(!response.success)
    {
