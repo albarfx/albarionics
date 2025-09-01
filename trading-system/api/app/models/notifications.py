@@ -280,7 +280,7 @@ class Notification(Base):
     )
 
 
-class NotificationChannel(Base):
+class NotificationChannelConfig(Base):
     """
     Notification channel configurations
     

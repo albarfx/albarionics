@@ -11,16 +11,31 @@ Comprehensive schemas for notification and alerting system providing:
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, List, Optional, Any, Union, Generic, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, Field, validator, root_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from enum import Enum
 
 from app.models.notifications import (
     NotificationChannel as NotificationChannelEnum,
     AlertSeverity, AlertStatus, AlertConditionType, AlertFrequency
 )
+
+# Generic type for paginated responses
+T = TypeVar('T')
+
+# Common enums and types
+class NotificationStatus(str, Enum):
+    """Notification delivery status"""
+    PENDING = "pending"
+    SENT = "sent"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    QUEUED = "queued"
+
+# Alias for consistency
+NotificationChannel = NotificationChannelEnum
 
 
 # Base schemas for common patterns
@@ -58,7 +73,8 @@ class NotificationTemplateBase(BaseModel):
     default_severity: AlertSeverity = Field(AlertSeverity.MEDIUM, description="Default alert severity")
     is_active: bool = Field(True, description="Whether template is active")
 
-    @validator('variables')
+    @field_validator('variables')
+    @classmethod
     def validate_variables(cls, v):
         """Validate template variables"""
         if v is None:
@@ -69,8 +85,8 @@ class NotificationTemplateBase(BaseModel):
                 raise ValueError(f"Invalid variable name: {var}")
         return v
 
-    @root_validator
-    def validate_template_content(cls, values):
+    @model_validator(mode='after')
+    def validate_template_content(self):
         """Ensure at least one template content is provided"""
         content_fields = [
             'email_subject', 'email_body_html', 'email_body_text',
@@ -78,10 +94,10 @@ class NotificationTemplateBase(BaseModel):
             'push_title', 'push_body', 'in_app_message'
         ]
         
-        if not any(values.get(field) for field in content_fields):
+        if not any(getattr(self, field) for field in content_fields):
             raise ValueError("At least one template content field must be provided")
         
-        return values
+        return self
 
 
 class NotificationTemplateCreate(NotificationTemplateBase):
@@ -123,7 +139,7 @@ class AlertConditionConfig(BaseModel):
     """Configuration for alert conditions"""
     # Threshold conditions
     threshold_value: Optional[Decimal] = Field(None, description="Threshold value for comparison")
-    comparison_operator: Optional[str] = Field(None, regex="^(gt|gte|lt|lte|eq|ne)$", description="Comparison operator")
+    comparison_operator: Optional[str] = Field(None, pattern="^(gt|gte|lt|lte|eq|ne)$", description="Comparison operator")
     
     # Percentage change conditions
     percentage_threshold: Optional[Decimal] = Field(None, ge=-100, le=1000, description="Percentage change threshold")
@@ -131,7 +147,7 @@ class AlertConditionConfig(BaseModel):
     
     # Pattern matching
     pattern: Optional[str] = Field(None, description="Pattern to match")
-    pattern_type: Optional[str] = Field(None, regex="^(regex|glob|exact)$", description="Pattern type")
+    pattern_type: Optional[str] = Field(None, pattern="^(regex|glob|exact)$", description="Pattern type")
     
     # Custom expression
     expression: Optional[str] = Field(None, description="Custom expression for evaluation")
@@ -139,7 +155,8 @@ class AlertConditionConfig(BaseModel):
     # Time-based conditions
     schedule: Optional[str] = Field(None, description="Cron-like schedule expression")
     
-    @validator('comparison_operator')
+    @field_validator('comparison_operator')
+    @classmethod
     def validate_comparison_operator(cls, v):
         """Validate comparison operator"""
         valid_operators = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne']
@@ -176,26 +193,23 @@ class AlertRuleBase(BaseModel):
     
     is_active: bool = Field(True, description="Whether rule is active")
 
-    @validator('recipients')
-    def validate_recipients(cls, v, values):
-        """Validate recipients match channels"""
-        channels = values.get('channels', [])
-        for channel in channels:
-            if channel.value not in v:
+    @model_validator(mode='after')
+    def validate_recipients_and_escalation(self):
+        """Validate recipients match channels and escalation recipients if escalation is enabled"""
+        # Validate recipients match channels
+        for channel in self.channels:
+            if channel.value not in self.recipients:
                 raise ValueError(f"Recipients must be provided for channel: {channel.value}")
-            if not v[channel.value]:
+            if not self.recipients[channel.value]:
                 raise ValueError(f"At least one recipient required for channel: {channel.value}")
-        return v
-
-    @validator('escalation_recipients')
-    def validate_escalation_recipients(cls, v, values):
-        """Validate escalation recipients if escalation is enabled"""
-        if values.get('escalation_enabled') and v:
-            escalation_channels = values.get('escalation_channels', [])
-            for channel in escalation_channels:
-                if channel.value not in v:
+        
+        # Validate escalation recipients if escalation is enabled
+        if self.escalation_enabled and self.escalation_recipients:
+            for channel in self.escalation_channels or []:
+                if channel.value not in self.escalation_recipients:
                     raise ValueError(f"Escalation recipients must be provided for channel: {channel.value}")
-        return v
+        
+        return self
 
 
 class AlertRuleCreate(AlertRuleBase):
@@ -373,9 +387,9 @@ class NotificationChannelConfig(BaseModel):
     
     # Webhook configuration
     webhook_url: Optional[str] = None
-    webhook_method: Optional[str] = Field("POST", regex="^(GET|POST|PUT|PATCH)$")
+    webhook_method: Optional[str] = Field("POST", pattern="^(GET|POST|PUT|PATCH)$")
     webhook_headers: Optional[Dict[str, str]] = Field(default_factory=dict)
-    webhook_auth_type: Optional[str] = Field(None, regex="^(none|basic|bearer|api_key)$")
+    webhook_auth_type: Optional[str] = Field(None, pattern="^(none|basic|bearer|api_key)$")
     webhook_auth_value: Optional[str] = None
     
     # Push notification configuration
@@ -439,30 +453,28 @@ class NotificationPreferenceBase(BaseModel):
     
     # Timing preferences
     quiet_hours_enabled: bool = Field(False, description="Enable quiet hours")
-    quiet_hours_start: Optional[str] = Field(None, regex="^([01]?[0-9]|2[0-3]):[0-5][0-9]$", description="Quiet hours start (HH:MM)")
-    quiet_hours_end: Optional[str] = Field(None, regex="^([01]?[0-9]|2[0-3]):[0-5][0-9]$", description="Quiet hours end (HH:MM)")
+    quiet_hours_start: Optional[str] = Field(None, pattern="^([01]?[0-9]|2[0-3]):[0-5][0-9]$", description="Quiet hours start (HH:MM)")
+    quiet_hours_end: Optional[str] = Field(None, pattern="^([01]?[0-9]|2[0-3]):[0-5][0-9]$", description="Quiet hours end (HH:MM)")
     timezone: str = Field("UTC", description="User timezone")
     
     # Emergency overrides
     emergency_override: bool = Field(True, description="Override quiet hours for emergency alerts")
     emergency_channels: Optional[List[NotificationChannelEnum]] = Field(default_factory=list, description="Emergency channels")
 
-    @validator('channel_addresses')
-    def validate_channel_addresses(cls, v, values):
-        """Validate channel addresses match preferred channels"""
-        preferred_channels = values.get('preferred_channels', [])
-        for channel in preferred_channels:
-            if channel.value not in v:
+    @model_validator(mode='after')
+    def validate_channel_addresses_and_quiet_hours(self):
+        """Validate channel addresses match preferred channels and quiet hours configuration"""
+        # Validate channel addresses match preferred channels
+        for channel in self.preferred_channels:
+            if channel.value not in self.channel_addresses:
                 raise ValueError(f"Address must be provided for channel: {channel.value}")
-        return v
-
-    @root_validator
-    def validate_quiet_hours(cls, values):
-        """Validate quiet hours configuration"""
-        if values.get('quiet_hours_enabled'):
-            if not values.get('quiet_hours_start') or not values.get('quiet_hours_end'):
+        
+        # Validate quiet hours configuration
+        if self.quiet_hours_enabled:
+            if not self.quiet_hours_start or not self.quiet_hours_end:
                 raise ValueError("Quiet hours start and end times are required when quiet hours are enabled")
-        return values
+        
+        return self
 
 
 class NotificationPreferenceCreate(NotificationPreferenceBase):
@@ -477,8 +489,8 @@ class NotificationPreferenceUpdate(BaseModel):
     minimum_severity: Optional[AlertSeverity] = None
     alert_categories: Optional[List[str]] = None
     quiet_hours_enabled: Optional[bool] = None
-    quiet_hours_start: Optional[str] = Field(None, regex="^([01]?[0-9]|2[0-3]):[0-5][0-9]$")
-    quiet_hours_end: Optional[str] = Field(None, regex="^([01]?[0-9]|2[0-3]):[0-5][0-9]$")
+    quiet_hours_start: Optional[str] = Field(None, pattern="^([01]?[0-9]|2[0-3]):[0-5][0-9]$")
+    quiet_hours_end: Optional[str] = Field(None, pattern="^([01]?[0-9]|2[0-3]):[0-5][0-9]$")
     timezone: Optional[str] = None
     emergency_override: Optional[bool] = None
     emergency_channels: Optional[List[NotificationChannelEnum]] = None
@@ -602,3 +614,15 @@ class BatchNotificationStatus(BaseModel):
     completed_at: Optional[datetime] = None
     estimated_completion: Optional[datetime] = None
     errors: List[str] = Field(default_factory=list)
+
+
+# Common Pagination Schema
+class PaginatedResponse(BaseModel, Generic[T]):
+    """Generic paginated response schema"""
+    items: List[T] = Field(..., description="List of items")
+    total: int = Field(..., description="Total number of items")
+    page: int = Field(..., description="Current page number")
+    size: int = Field(..., description="Number of items per page")
+    pages: int = Field(..., description="Total number of pages")
+    has_next: bool = Field(..., description="Whether there is a next page")
+    has_prev: bool = Field(..., description="Whether there is a previous page")

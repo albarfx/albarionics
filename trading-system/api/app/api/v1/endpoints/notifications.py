@@ -7,6 +7,7 @@ including template management, alert rules, notification delivery, and system mo
 
 from typing import List, Optional, Dict, Any
 from uuid import UUID
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query, Path
 from sqlalchemy.orm import Session
 
@@ -27,14 +28,14 @@ from app.schemas.notifications import (
     AlertCreate,
     AlertUpdate,
     AlertResponse,
-    AlertAcknowledgeRequest,
-    AlertResolveRequest,
+    AlertAcknowledge,
+    AlertResolve,
     
     # Notification schemas
     NotificationCreate,
     NotificationResponse,
-    NotificationBatchRequest,
-    NotificationBatchResponse,
+    BatchNotificationRequest,
+    BatchNotificationStatus,
     
     # Channel & Preference schemas
     NotificationChannelCreate,
@@ -61,7 +62,7 @@ from app.models.notifications import (
     AlertRule,
     Alert,
     Notification,
-    NotificationChannelModel,
+    NotificationChannelConfig,
     NotificationPreference
 )
 
@@ -286,9 +287,9 @@ async def delete_alert_rule(
 
 @router.post("/alert-rules/evaluate", response_model=List[AlertResponse])
 async def evaluate_alert_rules(
+    background_tasks: BackgroundTasks,
     force_evaluation: bool = Query(False, description="Force evaluation of all rules"),
-    service: NotificationService = Depends(get_notification_service),
-    background_tasks: BackgroundTasks
+    service: NotificationService = Depends(get_notification_service)
 ):
     """
     Evaluate all active alert rules against current market conditions.
@@ -355,7 +356,7 @@ async def get_alert(
 
 @router.post("/alerts/{alert_id}/acknowledge", response_model=AlertResponse)
 async def acknowledge_alert(
-    ack_data: AlertAcknowledgeRequest,
+    ack_data: AlertAcknowledge,
     alert_id: UUID = Path(..., description="Alert ID"),
     service: NotificationService = Depends(get_notification_service)
 ):
@@ -376,7 +377,7 @@ async def acknowledge_alert(
 
 @router.post("/alerts/{alert_id}/resolve", response_model=AlertResponse)
 async def resolve_alert(
-    resolve_data: AlertResolveRequest,
+    resolve_data: AlertResolve,
     alert_id: UUID = Path(..., description="Alert ID"),
     service: NotificationService = Depends(get_notification_service)
 ):
@@ -423,8 +424,8 @@ async def snooze_alert(
 @router.post("/send", response_model=NotificationResponse, status_code=201)
 async def send_notification(
     notification_data: NotificationCreate,
-    service: NotificationService = Depends(get_notification_service),
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    service: NotificationService = Depends(get_notification_service)
 ):
     """
     Send a single notification.
@@ -440,11 +441,11 @@ async def send_notification(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to send notification: {str(e)}")
 
-@router.post("/send/batch", response_model=NotificationBatchResponse)
+@router.post("/send/batch", response_model=BatchNotificationStatus)
 async def send_batch_notifications(
-    batch_data: NotificationBatchRequest,
-    service: NotificationService = Depends(get_notification_service),
-    background_tasks: BackgroundTasks
+    batch_data: BatchNotificationRequest,
+    background_tasks: BackgroundTasks,
+    service: NotificationService = Depends(get_notification_service)
 ):
     """
     Send multiple notifications in batch.
@@ -453,12 +454,15 @@ async def send_batch_notifications(
     """
     try:
         # Process batch in background
-        background_tasks.add_task(service.send_batch_notifications, batch_data.notifications)
-        return NotificationBatchResponse(
-            batch_id=batch_data.batch_id,
-            total_notifications=len(batch_data.notifications),
-            status="queued",
-            message="Batch notifications queued for delivery"
+        background_tasks.add_task(service.send_batch_notifications, batch_data.alert_ids)
+        return BatchNotificationStatus(
+            batch_id=batch_data.batch_id if hasattr(batch_data, 'batch_id') else UUID('00000000-0000-0000-0000-000000000000'),
+            total_alerts=len(batch_data.alert_ids),
+            processed_alerts=0,
+            successful_notifications=0,
+            failed_notifications=0,
+            started_at=datetime.utcnow(),
+            status="processing"
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -509,9 +513,9 @@ async def get_notification(
 
 @router.post("/notifications/{notification_id}/retry", response_model=NotificationResponse)
 async def retry_notification(
+    background_tasks: BackgroundTasks,
     notification_id: UUID = Path(..., description="Notification ID"),
-    service: NotificationService = Depends(get_notification_service),
-    background_tasks: BackgroundTasks
+    service: NotificationService = Depends(get_notification_service)
 ):
     """
     Retry a failed notification.
@@ -751,9 +755,9 @@ async def get_notification_metrics(
 
 @router.post("/maintenance/cleanup", response_model=Dict[str, Any])
 async def cleanup_old_notifications(
+    background_tasks: BackgroundTasks,
     days_to_keep: int = Query(30, ge=1, le=365, description="Days of data to keep"),
-    service: NotificationService = Depends(get_notification_service),
-    background_tasks: BackgroundTasks
+    service: NotificationService = Depends(get_notification_service)
 ):
     """
     Clean up old notification data.
