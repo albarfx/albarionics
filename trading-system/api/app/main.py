@@ -13,16 +13,22 @@ import time
 import uuid
 from typing import Dict, Any
 
-from app.core.config import settings, get_cors_origins, get_log_config
+from app.core.config import settings, get_cors_origins
 from app.core.database import init_database, close_database, DatabaseHealthCheck
-from app.core.redis import init_redis, close_redis, RedisHealthCheck
+from app.core.redis import init_redis, close_redis, RedisHealthCheck, get_redis_client
 from app.core.metrics import init_metrics, MetricsMiddleware
-from app.core.exceptions import TradingSystemException
+from app.core.exceptions import TradingSystemException, get_exception_status_code, format_exception_response
+from app.core.logging import setup_logging, get_logger, LoggingMiddleware
+from app.core.websocket import websocket_heartbeat
+from app.core.middleware import setup_security_middleware
 from app.api.v1.api import api_router
 
-# Configure logging
-logging.config.dictConfig(get_log_config())
-logger = logging.getLogger(__name__)
+# Configure enhanced logging
+setup_logging(
+    log_level=getattr(settings, 'LOG_LEVEL', 'INFO'),
+    log_format='json'
+)
+logger = get_logger('app.main')
 
 
 @asynccontextmanager
@@ -50,6 +56,11 @@ async def lifespan(app: FastAPI):
             init_metrics()
             logger.info("Metrics initialized successfully")
         
+        # Start WebSocket heartbeat background task
+        import asyncio
+        heartbeat_task = asyncio.create_task(websocket_heartbeat())
+        logger.info("WebSocket heartbeat task started")
+        
         logger.info("Application startup completed")
         
     except Exception as e:
@@ -70,6 +81,15 @@ async def lifespan(app: FastAPI):
         await close_redis()
         logger.info("Redis connections closed")
         
+        # Cancel WebSocket heartbeat task
+        if 'heartbeat_task' in locals():
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
+            logger.info("WebSocket heartbeat task cancelled")
+        
         logger.info("Application shutdown completed")
         
     except Exception as e:
@@ -87,14 +107,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Add CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=get_cors_origins(),
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+# Setup comprehensive security middleware
+try:
+    redis_client = get_redis_client()
+    setup_security_middleware(app, redis_client)
+    logger.info("Security middleware configured successfully")
+except Exception as e:
+    logger.warning(f"Failed to setup security middleware with Redis: {e}")
+    # Fallback to security middleware without Redis
+    setup_security_middleware(app, None)
+    logger.info("Security middleware configured without Redis")
 
 # Add trusted host middleware for production
 if settings.is_production:
@@ -106,51 +128,6 @@ if settings.is_production:
 # Add metrics middleware
 if settings.METRICS_ENABLED:
     app.add_middleware(MetricsMiddleware)
-
-
-# Request ID middleware for tracing
-@app.middleware("http")
-async def add_request_id(request: Request, call_next):
-    """Add unique request ID for tracing and logging."""
-    request_id = str(uuid.uuid4())
-    request.state.request_id = request_id
-    
-    # Add request ID to response headers
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request_id
-    
-    return response
-
-
-# Logging middleware
-@app.middleware("http")
-async def log_requests(request: Request, call_next):
-    """Log all requests with timing information."""
-    start_time = time.time()
-    request_id = getattr(request.state, "request_id", "unknown")
-    
-    # Log request
-    logger.info(
-        f"Request started - ID: {request_id}, Method: {request.method}, "
-        f"URL: {request.url}, Client: {request.client.host if request.client else 'unknown'}"
-    )
-    
-    # Process request
-    response = await call_next(request)
-    
-    # Calculate processing time
-    process_time = time.time() - start_time
-    
-    # Log response
-    logger.info(
-        f"Request completed - ID: {request_id}, Status: {response.status_code}, "
-        f"Time: {process_time:.4f}s"
-    )
-    
-    # Add timing header
-    response.headers["X-Process-Time"] = str(process_time)
-    
-    return response
 
 
 # Global exception handler

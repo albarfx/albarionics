@@ -1,0 +1,309 @@
+groups:
+  - name: trading_system_alerts
+    rules:
+      # System Health Alerts
+      - alert: APIDown
+        expr: up{job="trading-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "Trading API is down"
+          description: "The Trading API has been down for more than 30 seconds"
+
+      - alert: DatabaseDown
+        expr: up{job="trading-db"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "Database is down"
+          description: "The database has been down for more than 30 seconds"
+
+      - alert: RedisDown
+        expr: up{job="trading-redis"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "Redis is down"
+          description: "Redis has been down for more than 30 seconds"
+
+      # Performance Alerts
+      - alert: HighAPILatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "High API latency detected"
+          description: "95th percentile latency is {{ $value }}s for more than 2 minutes"
+
+      - alert: CriticalAPILatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1.0
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "Critical API latency detected"
+          description: "95th percentile latency is {{ $value }}s for more than 1 minute"
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status_code=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} for more than 2 minutes"
+
+      - alert: CriticalErrorRate
+        expr: rate(http_requests_total{status_code=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.10
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "Critical error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} for more than 1 minute"
+
+      # Trading-Specific Alerts
+      - alert: TradeExecutionLatency
+        expr: histogram_quantile(0.95, rate(trade_execution_seconds_bucket[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "High trade execution latency"
+          description: "95th percentile trade execution time is {{ $value }}s"
+
+      - alert: CriticalTradeExecutionLatency
+        expr: histogram_quantile(0.95, rate(trade_execution_seconds_bucket[5m])) > 0.5
+        for: 1m
+        labels:
+          severity: critical
+          service: trading
+        annotations:
+          summary: "Critical trade execution latency"
+          description: "95th percentile trade execution time is {{ $value }}s"
+
+      - alert: FailedTradesHigh
+        expr: rate(trades_total{status="failed"}[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "High failed trade rate"
+          description: "Failed trade rate is {{ $value }} trades/sec"
+
+      # Risk Management Alerts
+      - alert: RiskLimitBreach
+        expr: increase(risk_limit_breaches_total[5m]) > 0
+        for: 0s
+        labels:
+          severity: critical
+          service: risk
+        annotations:
+          summary: "Risk limit breach detected"
+          description: "Risk limit breach for {{ $labels.limit_type }} on account {{ $labels.account_id }}"
+
+      - alert: PositionSizeViolation
+        expr: increase(position_size_violations_total[5m]) > 0
+        for: 0s
+        labels:
+          severity: warning
+          service: risk
+        annotations:
+          summary: "Position size violation"
+          description: "Position size violation for {{ $labels.symbol }} on account {{ $labels.account_id }}"
+
+      - alert: HighDrawdown
+        expr: (account_balance - account_equity) / account_balance * 100 < -10
+        for: 1m
+        labels:
+          severity: warning
+          service: risk
+        annotations:
+          summary: "High account drawdown"
+          description: "Account {{ $labels.account_id }} has {{ $value }}% drawdown"
+
+      - alert: CriticalDrawdown
+        expr: (account_balance - account_equity) / account_balance * 100 < -20
+        for: 0s
+        labels:
+          severity: critical
+          service: risk
+        annotations:
+          summary: "Critical account drawdown"
+          description: "Account {{ $labels.account_id }} has {{ $value }}% drawdown"
+
+      - alert: LowAccountBalance
+        expr: account_balance < 1000
+        for: 1m
+        labels:
+          severity: warning
+          service: risk
+        annotations:
+          summary: "Low account balance"
+          description: "Account {{ $labels.account_id }} balance is {{ $value }}"
+
+      # MT5 Integration Alerts
+      - alert: MT5ConnectionErrors
+        expr: rate(mt5_connection_errors_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: mt5
+        annotations:
+          summary: "High MT5 connection error rate"
+          description: "MT5 connection error rate is {{ $value }} errors/sec"
+
+      - alert: MT5HighLatency
+        expr: histogram_quantile(0.95, rate(mt5_response_time_seconds_bucket[5m])) > 1.0
+        for: 2m
+        labels:
+          severity: warning
+          service: mt5
+        annotations:
+          summary: "High MT5 response time"
+          description: "95th percentile MT5 response time is {{ $value }}s"
+
+      # System Resource Alerts
+      - alert: HighDatabaseConnections
+        expr: database_connections_active > 15
+        for: 2m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "High database connection usage"
+          description: "Active database connections: {{ $value }}"
+
+      - alert: LowCacheHitRate
+        expr: rate(cache_hits_total[5m]) / (rate(cache_hits_total[5m]) + rate(cache_misses_total[5m])) < 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: cache
+        annotations:
+          summary: "Low cache hit rate"
+          description: "Cache hit rate is {{ $value | humanizePercentage }}"
+
+      - alert: HighWebSocketConnections
+        expr: websocket_connections_active > 100
+        for: 2m
+        labels:
+          severity: warning
+          service: websocket
+        annotations:
+          summary: "High WebSocket connection count"
+          description: "Active WebSocket connections: {{ $value }}"
+
+      # Security Alerts
+      - alert: HighFailedLoginAttempts
+        expr: rate(http_requests_total{endpoint="/auth/login", status_code="401"}[5m]) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+          service: security
+        annotations:
+          summary: "High failed login attempt rate"
+          description: "Failed login rate is {{ $value }} attempts/sec"
+
+      - alert: RateLimitExceeded
+        expr: rate(http_requests_total{status_code="429"}[5m]) > 0.1
+        for: 1m
+        labels:
+          severity: warning
+          service: security
+        annotations:
+          summary: "Rate limit exceeded frequently"
+          description: "Rate limit exceeded {{ $value }} times/sec"
+
+      # Business Logic Alerts
+      - alert: NoTradingActivity
+        expr: rate(trades_total[30m]) == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "No trading activity detected"
+          description: "No trades executed in the last 30 minutes"
+
+      - alert: UnusualTradingVolume
+        expr: rate(trades_total[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "Unusual trading volume"
+          description: "Trade rate is {{ $value }} trades/sec"
+
+      - alert: AccountEquityDrop
+        expr: (account_equity - account_equity offset 1h) / account_equity offset 1h * 100 < -5
+        for: 1m
+        labels:
+          severity: warning
+          service: risk
+        annotations:
+          summary: "Significant account equity drop"
+          description: "Account {{ $labels.account_id }} equity dropped {{ $value }}% in 1 hour"
+
+  - name: trading_system_sla
+    rules:
+      # SLA Metrics
+      - record: api_availability_5m
+        expr: avg_over_time(up{job="trading-api"}[5m])
+
+      - record: api_latency_p95_5m
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))
+
+      - record: api_error_rate_5m
+        expr: rate(http_requests_total{status_code=~"5.."}[5m]) / rate(http_requests_total[5m])
+
+      - record: trade_success_rate_5m
+        expr: rate(trades_total{status="success"}[5m]) / rate(trades_total[5m])
+
+      - record: trade_latency_p95_5m
+        expr: histogram_quantile(0.95, rate(trade_execution_seconds_bucket[5m]))
+
+      # SLA Alerts
+      - alert: SLAAvailabilityBreach
+        expr: api_availability_5m < 0.999
+        for: 1m
+        labels:
+          severity: critical
+          service: sla
+        annotations:
+          summary: "SLA availability breach"
+          description: "API availability is {{ $value | humanizePercentage }} (SLA: 99.9%)"
+
+      - alert: SLALatencyBreach
+        expr: api_latency_p95_5m > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: sla
+        annotations:
+          summary: "SLA latency breach"
+          description: "API 95th percentile latency is {{ $value }}s (SLA: 50ms)"
+
+      - alert: SLATradeLatencyBreach
+        expr: trade_latency_p95_5m > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: sla
+        annotations:
+          summary: "SLA trade latency breach"
+          description: "Trade 95th percentile latency is {{ $value }}s (SLA: 50ms)"

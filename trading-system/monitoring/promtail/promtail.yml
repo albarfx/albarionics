@@ -1,0 +1,348 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # Trading API logs
+  - job_name: trading-api
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: trading-api
+          service: trading-api
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/trading-api/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            request_id: request_id
+            response_time: response_time
+            endpoint: endpoint
+            method: method
+            status_code: status_code
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          endpoint:
+          method:
+          status_code:
+      - output:
+          source: message
+
+  # MT5 Expert Advisor logs
+  - job_name: mt5
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: mt5
+          service: mt5
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/mt5/*.log
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<timestamp>\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?P<level>\w+)\] (?P<message>.*)'
+      - timestamp:
+          source: timestamp
+          format: '2006.01.02 15:04:05.000'
+      - labels:
+          level:
+      - output:
+          source: message
+
+  # PostgreSQL logs
+  - job_name: postgresql
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: postgresql
+          service: postgresql
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/postgresql/*.log
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \w+) \[(?P<pid>\d+)\] (?P<level>\w+): (?P<message>.*)'
+      - timestamp:
+          source: timestamp
+          format: '2006-01-02 15:04:05.000 MST'
+      - labels:
+          level:
+          pid:
+      - output:
+          source: message
+
+  # Redis logs
+  - job_name: redis
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: redis
+          service: redis
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/redis/*.log
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<pid>\d+):(?P<role>\w+) (?P<timestamp>\d{2} \w{3} \d{4} \d{2}:\d{2}:\d{2}\.\d{3}) (?P<level>\w+) (?P<message>.*)'
+      - timestamp:
+          source: timestamp
+          format: '02 Jan 2006 15:04:05.000'
+      - labels:
+          level:
+          role:
+          pid:
+      - output:
+          source: message
+
+  # System logs
+  - job_name: system
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: system
+          service: system
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/syslog
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<timestamp>\w{3} \d{1,2} \d{2}:\d{2}:\d{2}) (?P<hostname>\S+) (?P<process>\S+): (?P<message>.*)'
+      - timestamp:
+          source: timestamp
+          format: 'Jan 2 15:04:05'
+      - labels:
+          hostname:
+          process:
+      - output:
+          source: message
+
+  # Docker container logs
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+    relabel_configs:
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container'
+      - source_labels: ['__meta_docker_container_log_stream']
+        target_label: 'stream'
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: 'service'
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: 'project'
+    pipeline_stages:
+      - json:
+          expressions:
+            output: log
+            stream: stream
+            time: time
+      - timestamp:
+          source: time
+          format: RFC3339Nano
+      - output:
+          source: output
+
+  # Security logs
+  - job_name: security
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: security
+          service: security
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/auth.log
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<timestamp>\w{3} \d{1,2} \d{2}:\d{2}:\d{2}) (?P<hostname>\S+) (?P<process>\S+): (?P<message>.*)'
+      - timestamp:
+          source: timestamp
+          format: 'Jan 2 15:04:05'
+      - labels:
+          hostname:
+          process:
+      - match:
+          selector: '{job="security"}'
+          stages:
+            - regex:
+                expression: '(?P<action>login|authentication|auth|failed|denied|blocked)'
+            - labels:
+                action:
+      - output:
+          source: message
+
+  # Application logs (generic)
+  - job_name: application
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: application
+          service: application
+          environment: ${ENVIRONMENT:-development}
+          __path__: /app/logs/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            service: service
+            trace_id: trace_id
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          service:
+          trace_id:
+      - output:
+          source: message
+
+  # Risk management logs
+  - job_name: risk
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: risk
+          service: risk-management
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/risk/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            risk_type: risk_type
+            account_id: account_id
+            symbol: symbol
+            value: value
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          risk_type:
+          account_id:
+          symbol:
+      - match:
+          selector: '{job="risk"} |~ "(?i)(limit|breach|violation)"'
+          stages:
+            - labels:
+                alert_type: risk_alert
+      - output:
+          source: message
+
+  # Performance analytics logs
+  - job_name: performance
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: performance
+          service: performance-analytics
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/performance/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            metric_type: metric_type
+            account_id: account_id
+            strategy_id: strategy_id
+            value: value
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          metric_type:
+          account_id:
+          strategy_id:
+      - output:
+          source: message
+
+  # Notification system logs
+  - job_name: notifications
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: notifications
+          service: notifications
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/notifications/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            notification_type: notification_type
+            channel: channel
+            recipient: recipient
+            status: status
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          notification_type:
+          channel:
+          status:
+      - output:
+          source: message
+
+  # Monitoring system logs
+  - job_name: monitoring
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: monitoring
+          service: monitoring
+          environment: ${ENVIRONMENT:-development}
+          __path__: /var/log/monitoring/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            message: message
+            component: component
+            metric: metric
+            value: value
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+      - labels:
+          level:
+          component:
+          metric:
+      - output:
+          source: message
+
+limits_config:
+  readline_rate: 10000
+  readline_burst: 20000
+
+target_config:
+  sync_period: 10s

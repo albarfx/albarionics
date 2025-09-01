@@ -5,7 +5,7 @@ Includes all endpoint routers and API configuration.
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import health, trading, accounts
+from app.api.v1.endpoints import health, trading, accounts, risk, market_data, websocket, strategy, advanced_risk, performance, notifications, auth
 
 api_router = APIRouter()
 
@@ -28,6 +28,54 @@ api_router.include_router(
     tags=["Accounts"]
 )
 
+api_router.include_router(
+    risk.router,
+    prefix="/risk",
+    tags=["Risk Management"]
+)
+
+api_router.include_router(
+    market_data.router,
+    prefix="/market-data",
+    tags=["Market Data"]
+)
+
+api_router.include_router(
+    websocket.router,
+    prefix="/ws",
+    tags=["WebSocket"]
+)
+
+api_router.include_router(
+    strategy.router,
+    prefix="/strategy",
+    tags=["Strategy Framework"]
+)
+
+api_router.include_router(
+    advanced_risk.router,
+    prefix="/advanced-risk",
+    tags=["Advanced Risk Management"]
+)
+
+api_router.include_router(
+    performance.router,
+    prefix="/performance",
+    tags=["Performance Analytics"]
+)
+
+api_router.include_router(
+    notifications.router,
+    prefix="/notifications",
+    tags=["Notification & Alerting System"]
+)
+
+api_router.include_router(
+    auth.router,
+    prefix="/auth",
+    tags=["Authentication & Authorization"]
+)
+
 # Root API endpoint
 @api_router.get("/", tags=["API Info"])
 async def api_info():
@@ -38,7 +86,15 @@ async def api_info():
         "endpoints": {
             "health": "/health",
             "trading": "/trading",
-            "accounts": "/accounts"
+            "accounts": "/accounts",
+            "risk": "/risk",
+            "advanced_risk": "/advanced-risk",
+            "performance": "/performance",
+            "market_data": "/market-data",
+            "websocket": "/ws",
+            "strategy": "/strategy",
+            "notifications": "/notifications",
+            "auth": "/auth"
         },
         "documentation": "/docs"
     }

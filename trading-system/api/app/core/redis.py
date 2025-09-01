@@ -76,6 +76,11 @@ def get_redis() -> redis.Redis:
     return redis_client
 
 
+def get_redis_client() -> redis.Redis:
+    """Get Redis client instance (alias for compatibility)."""
+    return get_redis()
+
+
 @asynccontextmanager
 async def get_redis_context():
     """Context manager for Redis operations."""

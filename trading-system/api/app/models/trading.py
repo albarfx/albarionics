@@ -55,7 +55,7 @@ class Trade(Base):
     status = Column(String(20), default="open")  # open, closed, cancelled
     opened_at = Column(DateTime(timezone=True), nullable=False)
     closed_at = Column(DateTime(timezone=True), nullable=True)
-    metadata = Column(JSONB, nullable=True)
+    trade_metadata = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     

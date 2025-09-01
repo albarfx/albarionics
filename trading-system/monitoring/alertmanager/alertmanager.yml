@@ -1,0 +1,342 @@
+global:
+  smtp_smarthost: 'localhost:587'
+  smtp_from: 'alerts@trading-system.com'
+  smtp_auth_username: 'alerts@trading-system.com'
+  smtp_auth_password: 'your-smtp-password'
+  
+  # Slack configuration
+  slack_api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+  
+  # PagerDuty configuration
+  pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+# Templates for notifications
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Routing configuration
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 1h
+  receiver: 'default-receiver'
+  
+  routes:
+    # Critical alerts - immediate notification
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      group_wait: 0s
+      group_interval: 5s
+      repeat_interval: 15m
+      
+    # Risk management alerts - immediate notification
+    - match:
+        service: risk
+      receiver: 'risk-alerts'
+      group_wait: 0s
+      group_interval: 5s
+      repeat_interval: 30m
+      
+    # Trading alerts - high priority
+    - match:
+        service: trading
+      receiver: 'trading-alerts'
+      group_wait: 5s
+      group_interval: 10s
+      repeat_interval: 30m
+      
+    # Security alerts - immediate notification
+    - match:
+        service: security
+      receiver: 'security-alerts'
+      group_wait: 0s
+      group_interval: 5s
+      repeat_interval: 1h
+      
+    # SLA alerts - escalation path
+    - match:
+        service: sla
+      receiver: 'sla-alerts'
+      group_wait: 0s
+      group_interval: 5s
+      repeat_interval: 15m
+      
+    # System alerts - standard notification
+    - match_re:
+        service: (api|database|redis)
+      receiver: 'system-alerts'
+      group_wait: 10s
+      group_interval: 15s
+      repeat_interval: 1h
+      
+    # Warning alerts - lower priority
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+      group_wait: 30s
+      group_interval: 30s
+      repeat_interval: 2h
+
+# Inhibition rules - suppress certain alerts when others are firing
+inhibit_rules:
+  # Suppress warning alerts when critical alerts are firing
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'cluster', 'service']
+    
+  # Suppress individual service alerts when the entire system is down
+  - source_match:
+      alertname: 'APIDown'
+    target_match_re:
+      alertname: '(HighAPILatency|HighErrorRate|TradeExecutionLatency)'
+    equal: ['cluster']
+    
+  # Suppress database connection alerts when database is down
+  - source_match:
+      alertname: 'DatabaseDown'
+    target_match:
+      alertname: 'HighDatabaseConnections'
+    equal: ['cluster']
+
+# Receiver configurations
+receivers:
+  # Default receiver
+  - name: 'default-receiver'
+    email_configs:
+      - to: 'devops@trading-system.com'
+        subject: '[Trading System] {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Labels: {{ range .Labels.SortedPairs }}{{ .Name }}={{ .Value }} {{ end }}
+          {{ end }}
+        
+  # Critical alerts - multiple channels
+  - name: 'critical-alerts'
+    email_configs:
+      - to: 'critical@trading-system.com,cto@trading-system.com'
+        subject: '[CRITICAL] Trading System Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          🚨 CRITICAL ALERT 🚨
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Severity: {{ .Labels.severity }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          
+          Labels: {{ range .Labels.SortedPairs }}{{ .Name }}={{ .Value }} {{ end }}
+          {{ end }}
+          
+          Please investigate immediately!
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#critical-alerts'
+        title: '🚨 Critical Trading System Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          {{ end }}
+        color: 'danger'
+        
+    pagerduty_configs:
+      - routing_key: 'your-pagerduty-integration-key'
+        description: '{{ .GroupLabels.alertname }}: {{ .GroupLabels.service }}'
+        
+  # Risk management alerts
+  - name: 'risk-alerts'
+    email_configs:
+      - to: 'risk@trading-system.com,traders@trading-system.com'
+        subject: '[RISK] Trading System Risk Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          ⚠️ RISK MANAGEMENT ALERT ⚠️
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Account: {{ .Labels.account_id }}
+          Symbol: {{ .Labels.symbol }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+          
+          Immediate risk review required!
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#risk-management'
+        title: '⚠️ Risk Management Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          Account: {{ .Labels.account_id }}
+          {{ end }}
+        color: 'warning'
+        
+  # Trading alerts
+  - name: 'trading-alerts'
+    email_configs:
+      - to: 'trading@trading-system.com'
+        subject: '[TRADING] {{ .GroupLabels.alertname }}'
+        body: |
+          📈 TRADING ALERT 📈
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#trading-alerts'
+        title: '📈 Trading System Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'good'
+        
+  # Security alerts
+  - name: 'security-alerts'
+    email_configs:
+      - to: 'security@trading-system.com,devops@trading-system.com'
+        subject: '[SECURITY] Trading System Security Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          🔒 SECURITY ALERT 🔒
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+          
+          Security review required!
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#security-alerts'
+        title: '🔒 Security Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'danger'
+        
+  # SLA alerts
+  - name: 'sla-alerts'
+    email_configs:
+      - to: 'sla@trading-system.com,management@trading-system.com'
+        subject: '[SLA BREACH] Trading System SLA Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          📊 SLA BREACH ALERT 📊
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+          
+          SLA breach requires immediate attention!
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#sla-alerts'
+        title: '📊 SLA Breach Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'danger'
+        
+    pagerduty_configs:
+      - routing_key: 'your-sla-pagerduty-key'
+        description: 'SLA Breach: {{ .GroupLabels.alertname }}'
+        
+  # System alerts
+  - name: 'system-alerts'
+    email_configs:
+      - to: 'devops@trading-system.com'
+        subject: '[SYSTEM] Trading System Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          🖥️ SYSTEM ALERT 🖥️
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#system-alerts'
+        title: '🖥️ System Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'warning'
+        
+  # Warning alerts
+  - name: 'warning-alerts'
+    email_configs:
+      - to: 'monitoring@trading-system.com'
+        subject: '[WARNING] Trading System: {{ .GroupLabels.alertname }}'
+        body: |
+          ⚠️ WARNING ⚠️
+          
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Time: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
+    
+    slack_configs:
+      - api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+        channel: '#monitoring'
+        title: '⚠️ Warning Alert'
+        text: |
+          {{ range .Alerts }}
+          *{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'warning'
+
+# Time intervals for muting alerts
+time_intervals:
+  - name: 'business-hours'
+    time_intervals:
+      - times:
+          - start_time: '09:00'
+            end_time: '17:00'
+        weekdays: ['monday:friday']
+        
+  - name: 'maintenance-window'
+    time_intervals:
+      - times:
+          - start_time: '02:00'
+            end_time: '04:00'
+        weekdays: ['sunday']
+
+# Mute rules for scheduled maintenance
+mute_time_intervals:
+  - name: 'maintenance-mute'
+    time_intervals: ['maintenance-window']

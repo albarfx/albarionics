@@ -77,6 +77,29 @@ class Settings(BaseSettings):
     RATE_LIMIT_REQUESTS: int = 100
     RATE_LIMIT_WINDOW: int = 60  # seconds
     
+    # Security Configuration
+    ALLOWED_ORIGINS: Optional[str] = None  # Comma-separated list for production
+    SECURITY_HEADERS_ENABLED: bool = True
+    INPUT_VALIDATION_ENABLED: bool = True
+    REQUEST_LOGGING_ENABLED: bool = True
+    
+    # Session Configuration
+    SESSION_EXPIRE_MINUTES: int = 60
+    SESSION_CLEANUP_INTERVAL: int = 300  # 5 minutes
+    
+    # API Key Configuration
+    API_KEY_EXPIRE_DAYS: int = 30
+    API_KEY_LENGTH: int = 32
+    
+    # Account Security
+    MAX_LOGIN_ATTEMPTS: int = 5
+    ACCOUNT_LOCKOUT_MINUTES: int = 30
+    PASSWORD_HISTORY_COUNT: int = 5
+    
+    # Two-Factor Authentication
+    TOTP_ISSUER: str = "MT5 Trading System"
+    TOTP_BACKUP_CODES_COUNT: int = 10
+    
     # WebSocket Configuration
     WEBSOCKET_HEARTBEAT_INTERVAL: int = 30
     WEBSOCKET_MAX_CONNECTIONS: int = 1000
@@ -128,6 +151,11 @@ class Settings(BaseSettings):
 
 # Global settings instance
 settings = Settings()
+
+
+def get_settings() -> Settings:
+    """Get the global settings instance."""
+    return settings
 
 
 # Environment-specific configurations

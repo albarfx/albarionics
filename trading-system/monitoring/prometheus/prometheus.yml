@@ -1,0 +1,191 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'trading-system'
+    environment: 'production'
+
+rule_files:
+  - "alerts.yml"
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          - alertmanager:9093
+
+scrape_configs:
+  # Trading API metrics
+  - job_name: 'trading-api'
+    static_configs:
+      - targets: ['trading-api:8001']
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    honor_labels: true
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Node Exporter - System metrics
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+    scrape_interval: 15s
+
+  # cAdvisor - Container metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+    scrape_interval: 15s
+
+  # PostgreSQL Exporter
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+    scrape_interval: 15s
+
+  # Redis Exporter
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+    scrape_interval: 15s
+
+  # Blackbox Exporter - Endpoint monitoring
+  - job_name: 'blackbox-http'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+        - http://trading-api:8000/health
+        - http://trading-api:8000/health/ready
+        - http://trading-api:8000/health/live
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Blackbox Exporter - TCP monitoring
+  - job_name: 'blackbox-tcp'
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+        - postgres:5432
+        - redis:6379
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Alertmanager
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+
+  # Grafana
+  - job_name: 'grafana'
+    static_configs:
+      - targets: ['grafana:3000']
+
+  # Elasticsearch
+  - job_name: 'elasticsearch'
+    static_configs:
+      - targets: ['elasticsearch:9200']
+    metrics_path: /_prometheus/metrics
+
+  # Jaeger
+  - job_name: 'jaeger'
+    static_configs:
+      - targets: ['jaeger:14269']
+
+  # Loki
+  - job_name: 'loki'
+    static_configs:
+      - targets: ['loki:3100']
+
+  # Custom application metrics
+  - job_name: 'trading-system-custom'
+    static_configs:
+      - targets: ['trading-api:8001']
+    metrics_path: /api/v1/metrics
+    scrape_interval: 10s
+    honor_labels: true
+
+# Remote write configuration for long-term storage (optional)
+# remote_write:
+#   - url: "https://prometheus-remote-write-endpoint"
+#     basic_auth:
+#       username: "username"
+#       password: "password"
+
+# Recording rules for performance optimization
+recording_rules:
+  - name: trading_system_recording_rules
+    rules:
+      # API performance aggregations
+      - record: api:request_rate_5m
+        expr: rate(http_requests_total[5m])
+      
+      - record: api:request_duration_p95_5m
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))
+      
+      - record: api:request_duration_p50_5m
+        expr: histogram_quantile(0.50, rate(http_request_duration_seconds_bucket[5m]))
+      
+      - record: api:error_rate_5m
+        expr: rate(http_requests_total{status_code=~"5.."}[5m]) / rate(http_requests_total[5m])
+      
+      # Trading performance aggregations
+      - record: trading:execution_rate_5m
+        expr: rate(trades_total[5m])
+      
+      - record: trading:execution_duration_p95_5m
+        expr: histogram_quantile(0.95, rate(trade_execution_seconds_bucket[5m]))
+      
+      - record: trading:success_rate_5m
+        expr: rate(trades_total{status="success"}[5m]) / rate(trades_total[5m])
+      
+      # System resource aggregations
+      - record: system:cpu_usage_5m
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+      
+      - record: system:memory_usage_5m
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+      
+      - record: system:disk_usage_5m
+        expr: (1 - (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes{fstype!="tmpfs"})) * 100
+      
+      # Database performance aggregations
+      - record: db:connection_usage_5m
+        expr: database_connections_active / (database_connections_active + database_connections_idle)
+      
+      - record: cache:hit_rate_5m
+        expr: rate(cache_hits_total[5m]) / (rate(cache_hits_total[5m]) + rate(cache_misses_total[5m]))
+      
+      # Risk management aggregations
+      - record: risk:breach_rate_5m
+        expr: rate(risk_limit_breaches_total[5m])
+      
+      - record: risk:violation_rate_5m
+        expr: rate(position_size_violations_total[5m])
+      
+      # MT5 integration aggregations
+      - record: mt5:request_rate_5m
+        expr: rate(mt5_requests_total[5m])
+      
+      - record: mt5:error_rate_5m
+        expr: rate(mt5_requests_total{status="error"}[5m]) / rate(mt5_requests_total[5m])
+      
+      - record: mt5:response_time_p95_5m
+        expr: histogram_quantile(0.95, rate(mt5_response_time_seconds_bucket[5m]))

@@ -1,0 +1,276 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "MT5 Trading System - Risk Management",
+    "tags": ["trading", "risk", "management"],
+    "style": "dark",
+    "timezone": "browser",
+    "refresh": "10s",
+    "time": {
+      "from": "now-4h",
+      "to": "now"
+    },
+    "panels": [
+      {
+        "id": 1,
+        "title": "Risk Limit Breaches",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "increase(risk_limit_breaches_total[1h])",
+            "legendFormat": "{{limit_type}} - {{account_id}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "green",
+                  "value": 0
+                },
+                {
+                  "color": "yellow",
+                  "value": 1
+                },
+                {
+                  "color": "red",
+                  "value": 5
+                }
+              ]
+            }
+          }
+        },
+        "gridPos": {
+          "h": 6,
+          "w": 8,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": 2,
+        "title": "Position Size Violations",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "increase(position_size_violations_total[1h])",
+            "legendFormat": "{{account_id}} - {{symbol}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "green",
+                  "value": 0
+                },
+                {
+                  "color": "yellow",
+                  "value": 1
+                },
+                {
+                  "color": "red",
+                  "value": 3
+                }
+              ]
+            }
+          }
+        },
+        "gridPos": {
+          "h": 6,
+          "w": 8,
+          "x": 8,
+          "y": 0
+        }
+      },
+      {
+        "id": 3,
+        "title": "Account Equity vs Balance",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "account_equity",
+            "legendFormat": "Equity - {{account_id}}"
+          },
+          {
+            "expr": "account_balance",
+            "legendFormat": "Balance - {{account_id}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Amount",
+            "min": 0
+          }
+        ],
+        "gridPos": {
+          "h": 6,
+          "w": 8,
+          "x": 16,
+          "y": 0
+        }
+      },
+      {
+        "id": 4,
+        "title": "Daily P&L by Account",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "sum by (account_id) (daily_pnl)",
+            "legendFormat": "{{account_id}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "P&L"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 6
+        }
+      },
+      {
+        "id": 5,
+        "title": "Position Distribution by Symbol",
+        "type": "piechart",
+        "targets": [
+          {
+            "expr": "sum by (symbol) (active_positions_total)",
+            "legendFormat": "{{symbol}}"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 6
+        }
+      },
+      {
+        "id": 6,
+        "title": "Risk Events Timeline",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "increase(risk_limit_breaches_total[5m])",
+            "legendFormat": "Risk Breaches - {{limit_type}}"
+          },
+          {
+            "expr": "increase(position_size_violations_total[5m])",
+            "legendFormat": "Size Violations - {{symbol}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Events",
+            "min": 0
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 24,
+          "x": 0,
+          "y": 14
+        }
+      },
+      {
+        "id": 7,
+        "title": "Account Drawdown",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "(account_balance - account_equity) / account_balance * 100",
+            "legendFormat": "Drawdown % - {{account_id}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Drawdown %",
+            "max": 0
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 22
+        }
+      },
+      {
+        "id": 8,
+        "title": "Risk Metrics Summary",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "account_balance",
+            "legendFormat": "Balance",
+            "format": "table"
+          },
+          {
+            "expr": "account_equity",
+            "legendFormat": "Equity",
+            "format": "table"
+          },
+          {
+            "expr": "sum by (account_id) (active_positions_total)",
+            "legendFormat": "Positions",
+            "format": "table"
+          },
+          {
+            "expr": "sum by (account_id) (daily_pnl)",
+            "legendFormat": "Daily P&L",
+            "format": "table"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 22
+        }
+      }
+    ],
+    "templating": {
+      "list": [
+        {
+          "name": "account",
+          "type": "query",
+          "query": "label_values(account_balance, account_id)",
+          "refresh": 1,
+          "includeAll": true,
+          "allValue": ".*"
+        },
+        {
+          "name": "symbol",
+          "type": "query",
+          "query": "label_values(active_positions_total, symbol)",
+          "refresh": 1,
+          "includeAll": true,
+          "allValue": ".*"
+        }
+      ]
+    },
+    "annotations": {
+      "list": [
+        {
+          "name": "Risk Events",
+          "datasource": "Prometheus",
+          "expr": "ALERTS{alertname=~\".*Risk.*\"}",
+          "titleFormat": "{{alertname}}",
+          "textFormat": "{{instance}}: {{summary}}"
+        }
+      ]
+    }
+  }
+}

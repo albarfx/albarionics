@@ -6,7 +6,7 @@ Uses SQLAlchemy with async support for high-performance database operations.
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.pool import NullPool, QueuePool
-from sqlalchemy import event
+from sqlalchemy import event, text
 from typing import AsyncGenerator
 import logging
 from contextlib import asynccontextmanager
@@ -54,19 +54,6 @@ def create_database_engine():
         settings.get_database_url(),
         **engine_kwargs
     )
-    
-    # Add event listeners for connection optimization
-    @event.listens_for(engine.sync_engine, "connect")
-    def set_sqlite_pragma(dbapi_connection, connection_record):
-        """Set database-specific optimizations on connection."""
-        if "postgresql" in settings.get_database_url():
-            # PostgreSQL optimizations
-            with dbapi_connection.cursor() as cursor:
-                # Set timezone to UTC
-                cursor.execute("SET timezone TO 'UTC'")
-                # Optimize for trading workload
-                cursor.execute("SET statement_timeout = '30s'")
-                cursor.execute("SET lock_timeout = '10s'")
     
     logger.info(f"Database engine created with pool_size={settings.DATABASE_POOL_SIZE}")
     return engine
@@ -140,7 +127,7 @@ async def init_database():
         
         # Test database connection
         async with get_db_context() as session:
-            await session.execute("SELECT 1")
+            await session.execute(text("SELECT 1"))
             logger.info("Database connection established successfully")
         
         # Create tables (in production, use Alembic migrations instead)
@@ -176,7 +163,7 @@ class DatabaseHealthCheck:
         """Check if database connection is healthy."""
         try:
             async with get_db_context() as session:
-                await session.execute("SELECT 1")
+                await session.execute(text("SELECT 1"))
                 return True
         except Exception as e:
             logger.error(f"Database health check failed: {e}")
