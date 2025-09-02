@@ -524,3 +524,118 @@ async def report_transaction(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to report transaction: {str(e)}")
+
+
+# Trade Execution Queue System
+# Global queue to store pending trade execution requests
+_trade_execution_queue = []
+
+@router.post("/queue/add", response_model=DataResponse)
+async def add_trade_to_queue(
+    trade_request: dict,
+    session: AsyncSession = Depends(get_db)
+):
+    """Add a trade execution request to the queue for TradingBot to process."""
+    try:
+        # Add request ID and timestamp
+        trade_request["request_id"] = str(uuid.uuid4())
+        trade_request["queued_at"] = time.time()
+        trade_request["status"] = "pending"
+        
+        # Add to queue
+        _trade_execution_queue.append(trade_request)
+        
+        return DataResponse(
+            data={
+                "request_id": trade_request["request_id"],
+                "queued_at": trade_request["queued_at"],
+                "queue_position": len(_trade_execution_queue)
+            },
+            message="Trade request added to execution queue",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add trade to queue: {str(e)}")
+
+
+@router.get("/queue/pending", response_model=DataResponse)
+async def get_pending_trades(
+    magic_number: Optional[int] = Query(None, description="Filter by magic number"),
+    session: AsyncSession = Depends(get_db)
+):
+    """Get pending trade execution requests for TradingBot to process."""
+    try:
+        # Filter pending trades
+        pending_trades = []
+        for trade in _trade_execution_queue:
+            if trade.get("status") == "pending":
+                # Filter by magic number if specified
+                if magic_number is None or trade.get("magic_number") == magic_number:
+                    pending_trades.append(trade)
+        
+        return DataResponse(
+            data=pending_trades,
+            message=f"Retrieved {len(pending_trades)} pending trade requests",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get pending trades: {str(e)}")
+
+
+@router.post("/queue/complete", response_model=DataResponse)
+async def mark_trade_complete(
+    completion_data: dict,
+    session: AsyncSession = Depends(get_db)
+):
+    """Mark a trade execution request as completed."""
+    try:
+        request_id = completion_data.get("request_id")
+        success = completion_data.get("success", False)
+        error = completion_data.get("error", "")
+        
+        # Find and update the trade in queue
+        for trade in _trade_execution_queue:
+            if trade.get("request_id") == request_id:
+                trade["status"] = "completed" if success else "failed"
+                trade["completed_at"] = time.time()
+                trade["execution_result"] = completion_data
+                break
+        
+        return DataResponse(
+            data={
+                "request_id": request_id,
+                "status": "completed" if success else "failed",
+                "completed_at": time.time()
+            },
+            message="Trade execution status updated",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to mark trade complete: {str(e)}")
+
+
+@router.get("/queue/status", response_model=DataResponse)
+async def get_queue_status(session: AsyncSession = Depends(get_db)):
+    """Get trade execution queue status."""
+    try:
+        pending_count = sum(1 for trade in _trade_execution_queue if trade.get("status") == "pending")
+        completed_count = sum(1 for trade in _trade_execution_queue if trade.get("status") == "completed")
+        failed_count = sum(1 for trade in _trade_execution_queue if trade.get("status") == "failed")
+        
+        return DataResponse(
+            data={
+                "total_requests": len(_trade_execution_queue),
+                "pending": pending_count,
+                "completed": completed_count,
+                "failed": failed_count,
+                "queue_health": "healthy" if pending_count < 100 else "overloaded"
+            },
+            message="Trade execution queue status retrieved",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get queue status: {str(e)}")

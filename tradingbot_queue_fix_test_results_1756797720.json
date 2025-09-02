@@ -1,0 +1,145 @@
+{
+  "test_suite": "TradingBot Queue System Fix Validation",
+  "total_tests": 7,
+  "passed_tests": 7,
+  "failed_tests": 0,
+  "success_rate": 100.0,
+  "duration_seconds": 0.6516692638397217,
+  "status": "PASS",
+  "timestamp": "2025-09-02T15:22:00.044333",
+  "detailed_results": [
+    {
+      "test": "API Health Check",
+      "success": true,
+      "message": "API is healthy - Response time: 12.5ms",
+      "details": {
+        "status_code": 200,
+        "response": {
+          "status": "healthy",
+          "timestamp": 1756797719.397451,
+          "service": "MT5 Trading System API",
+          "version": "1.0.0"
+        }
+      },
+      "timestamp": "2025-09-02T15:21:59.408869"
+    },
+    {
+      "test": "Queue Add Endpoint",
+      "success": true,
+      "message": "Trade request added to queue successfully",
+      "details": {
+        "request_id": "01369b2f-5c4c-4c93-ae00-3aabbc252f13",
+        "response": {
+          "success": true,
+          "message": "Trade request added to execution queue",
+          "timestamp": 1756797719.420786,
+          "request_id": null,
+          "data": {
+            "request_id": "01369b2f-5c4c-4c93-ae00-3aabbc252f13",
+            "queued_at": 1756797719.4207788,
+            "queue_position": 1
+          }
+        },
+        "response_time_ms": 33.815
+      },
+      "timestamp": "2025-09-02T15:21:59.444432"
+    },
+    {
+      "test": "Queue Pending Endpoint",
+      "success": true,
+      "message": "Retrieved 2 pending trades with proper structure",
+      "details": {
+        "pending_count": 2,
+        "first_trade": {
+          "symbol": "XAUUSD",
+          "order_type": 0,
+          "volume": 0.01,
+          "stop_loss": 0.0,
+          "take_profit": 0.0,
+          "comment": "Test Queue Trade",
+          "magic_number": 12345,
+          "request_id": "01369b2f-5c4c-4c93-ae00-3aabbc252f13",
+          "queued_at": 1756797719.4207788,
+          "status": "pending"
+        },
+        "has_required_fields": true,
+        "response_time_ms": 12.656
+      },
+      "timestamp": "2025-09-02T15:21:59.489630"
+    },
+    {
+      "test": "Queue Complete Endpoint",
+      "success": true,
+      "message": "Trade request marked as completed successfully",
+      "details": {
+        "request_id": "e64c8620-3eb5-472e-8d1d-b8f1259e26cd",
+        "response": {
+          "success": true,
+          "message": "Trade execution status updated",
+          "timestamp": 1756797719.5689094,
+          "request_id": null,
+          "data": {
+            "request_id": "e64c8620-3eb5-472e-8d1d-b8f1259e26cd",
+            "status": "completed",
+            "completed_at": 1756797719.5689082
+          }
+        },
+        "response_time_ms": 43.159000000000006
+      },
+      "timestamp": "2025-09-02T15:21:59.589387"
+    },
+    {
+      "test": "Queue Status Endpoint",
+      "success": true,
+      "message": "Queue status retrieved successfully",
+      "details": {
+        "queue_status": {
+          "total_requests": 3,
+          "pending": 2,
+          "completed": 1,
+          "failed": 0,
+          "queue_health": "healthy"
+        },
+        "has_required_fields": true,
+        "response_time_ms": 14.645999999999999
+      },
+      "timestamp": "2025-09-02T15:21:59.605647"
+    },
+    {
+      "test": "Historical Trades Endpoint",
+      "success": true,
+      "message": "Historical trades endpoint working - 2 trades found",
+      "details": {
+        "trades_count": 2,
+        "response_time_ms": 373.176
+      },
+      "timestamp": "2025-09-02T15:21:59.980148"
+    },
+    {
+      "test": "Data Structure Compatibility",
+      "success": true,
+      "message": "Data structure compatibility check completed",
+      "details": {
+        "test_trade": {
+          "symbol": "XAUUSD",
+          "order_type": 2,
+          "volume": 0.05,
+          "price": 2000.0,
+          "stop_loss": 1990.0,
+          "take_profit": 2010.0,
+          "comment": "Test Data Structure",
+          "magic_number": 12345,
+          "expiration": 1756801319,
+          "request_id": "2eaf506f-d9df-4e5d-8c53-0e5e08d86cc4",
+          "queued_at": 1756797719.9891872,
+          "status": "pending"
+        },
+        "missing_fields": [],
+        "type_failures": [],
+        "all_required_fields_present": true,
+        "all_types_correct": true
+      },
+      "timestamp": "2025-09-02T15:22:00.044333"
+    }
+  ]
+}

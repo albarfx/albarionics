@@ -281,18 +281,181 @@ void ProcessApiRequests()
    if(g_api_client == NULL || !g_api_connected)
       return;
    
-   // Check for pending trade requests
-   HttpResponse response = g_api_client.Get("/api/v1/trading/trades");
+   // Check for pending trade execution requests in queue
+   string queue_url = "/api/v1/trading/queue/pending?magic_number=" + IntegerToString(MAGIC_NUMBER);
+   HttpResponse response = g_api_client.Get(queue_url);
    
    if(response.success && StringLen(response.body) > 10)
    {
-      // Parse and execute trade requests
-      ProcessTradeRequests(response.body);
+      // Parse and execute pending trade requests
+      ProcessPendingTradeRequests(response.body);
    }
 }
 
 //+------------------------------------------------------------------+
-//| Process Trade Requests                                           |
+//| Process Pending Trade Requests (New Queue System)               |
+//+------------------------------------------------------------------+
+void ProcessPendingTradeRequests(string json_data)
+{
+   if(DEBUG_MODE)
+      Print("Processing pending trade requests: ", json_data);
+   
+   // Parse the response to get the data array
+   string data_start = "\"data\":[";
+   int data_pos = StringFind(json_data, data_start);
+   if(data_pos < 0)
+   {
+      if(DEBUG_MODE)
+         Print("No pending trade requests found");
+      return;
+   }
+   
+   // Extract the data array
+   int array_start = data_pos + StringLen(data_start);
+   int array_end = StringFind(json_data, "]", array_start);
+   if(array_end < 0)
+      return;
+   
+   string data_array = StringSubstr(json_data, array_start, array_end - array_start);
+   
+   if(StringLen(data_array) < 5) // Empty array or minimal content
+   {
+      if(DEBUG_MODE)
+         Print("No pending trade requests to process");
+      return;
+   }
+   
+   // Process each trade request in the array
+   ProcessTradeRequestsArray(data_array);
+}
+
+//+------------------------------------------------------------------+
+//| Process Trade Requests Array                                    |
+//+------------------------------------------------------------------+
+void ProcessTradeRequestsArray(string array_data)
+{
+   // Simple array parsing - split by objects
+   string requests[];
+   int request_count = SplitJsonArray(array_data, requests);
+   
+   for(int i = 0; i < request_count; i++)
+   {
+      if(StringLen(requests[i]) > 10)
+      {
+         ProcessSingleTradeRequest(requests[i]);
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Process Single Trade Request                                     |
+//+------------------------------------------------------------------+
+void ProcessSingleTradeRequest(string json_data)
+{
+   if(DEBUG_MODE)
+      Print("Processing single trade request: ", json_data);
+   
+   // Enhanced JSON parsing for all order types
+   int order_type = (int)ExtractJsonDouble(json_data, "order_type");
+   string request_id = ExtractJsonString(json_data, "request_id");
+   
+   if(DEBUG_MODE)
+      Print("Request ID: ", request_id, ", Order Type: ", order_type);
+   
+   switch(order_type)
+   {
+      case 0: // Market Buy
+      case 1: // Market Sell
+         ExecuteMarketOrder(json_data);
+         break;
+         
+      case 2: // Buy Limit
+      case 3: // Sell Limit
+         ExecuteLimitOrder(json_data);
+         break;
+         
+      case 4: // Buy Stop
+      case 5: // Sell Stop
+         ExecuteStopOrder(json_data);
+         break;
+         
+      case 6: // Buy Stop Limit
+      case 7: // Sell Stop Limit
+         ExecuteStopLimitOrder(json_data);
+         break;
+         
+      default:
+         Print("Unsupported order type: ", order_type);
+         SendOrderError(json_data, "Unsupported order type: " + IntegerToString(order_type));
+         break;
+   }
+   
+   // Mark request as completed in queue
+   MarkQueueRequestCompleted(request_id, true, "");
+}
+
+//+------------------------------------------------------------------+
+//| Split JSON Array (Simplified)                                   |
+//+------------------------------------------------------------------+
+int SplitJsonArray(string array_data, string &requests[])
+{
+   // Simple JSON object splitting
+   ArrayResize(requests, 10); // Max 10 requests at once
+   int count = 0;
+   int pos = 0;
+   
+   while(pos < StringLen(array_data) && count < 10)
+   {
+      // Find start of object
+      int obj_start = StringFind(array_data, "{", pos);
+      if(obj_start < 0)
+         break;
+      
+      // Find end of object (simplified - assumes no nested objects)
+      int obj_end = StringFind(array_data, "}", obj_start);
+      if(obj_end < 0)
+         break;
+      
+      // Extract object
+      requests[count] = StringSubstr(array_data, obj_start, obj_end - obj_start + 1);
+      count++;
+      
+      pos = obj_end + 1;
+   }
+   
+   return count;
+}
+
+//+------------------------------------------------------------------+
+//| Mark Queue Request as Completed                                  |
+//+------------------------------------------------------------------+
+void MarkQueueRequestCompleted(string request_id, bool success, string error)
+{
+   if(g_api_client == NULL || request_id == "")
+      return;
+   
+   string completion_data = "{";
+   completion_data += "\"request_id\":\"" + request_id + "\",";
+   completion_data += "\"success\":" + (success ? "true" : "false") + ",";
+   completion_data += "\"error\":\"" + error + "\",";
+   completion_data += "\"completed_at\":" + IntegerToString(TimeCurrent());
+   completion_data += "}";
+   
+   HttpResponse response = g_api_client.Post("/api/v1/trading/queue/complete", completion_data);
+   
+   if(response.success)
+   {
+      if(DEBUG_MODE)
+         Print("Request ", request_id, " marked as completed");
+   }
+   else
+   {
+      Print("Failed to mark request completed: ", response.error);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Process Trade Requests (Legacy - kept for compatibility)        |
 //+------------------------------------------------------------------+
 void ProcessTradeRequests(string json_data)
 {
