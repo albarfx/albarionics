@@ -2,6 +2,7 @@
 Risk Management API Endpoints
 FastAPI routes for risk management, position sizing, and risk validation
 """
+import time
 from typing import List, Optional
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -47,7 +48,8 @@ async def create_risk_limits(
         return BaseResponse(
             success=True,
             data=result,
-            message="Risk limits created successfully"
+            message="Risk limits created successfully",
+            timestamp=time.time()
         )
     
     except ValidationException as e:
@@ -476,6 +478,7 @@ async def get_risk_dashboard(
 @router.get("/health", response_model=BaseResponse)
 async def risk_health_check():
     """Risk management service health check"""
+    import time
     return BaseResponse(
         success=True,
         data={
@@ -483,5 +486,6 @@ async def risk_health_check():
             "status": "healthy",
             "version": "1.0.0"
         },
-        message="Risk management service is healthy"
+        message="Risk management service is healthy",
+        timestamp=time.time()
     )

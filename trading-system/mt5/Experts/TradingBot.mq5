@@ -217,7 +217,7 @@ void SendHeartbeat()
    heartbeat_data += "\"orders_count\":" + IntegerToString(OrdersTotal());
    heartbeat_data += "}";
    
-   HttpResponse response = g_api_client.Post("/health", heartbeat_data);
+   HttpResponse response = g_api_client.Post("/api/v1/health/basic", heartbeat_data);
    
    if(response.success)
    {

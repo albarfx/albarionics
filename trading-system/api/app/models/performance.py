@@ -118,8 +118,8 @@ class PerformanceMetrics(Base):
     benchmark_return = Column(Numeric(15, 6), nullable=True)  # Benchmark return
     
     # Relationships
-    account = relationship("Account", back_populates="performance_metrics")
-    strategy = relationship("Strategy", back_populates="performance_metrics")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="performance_metrics")
 
     __table_args__ = (
         Index("idx_performance_metrics_account_period", "account_id", "period_type"),
@@ -178,9 +178,9 @@ class TradeAnalysis(Base):
     analysis_timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
     
     # Relationships
-    trade = relationship("Trade", back_populates="analysis")
-    account = relationship("Account", back_populates="trade_analyses")
-    strategy = relationship("Strategy", back_populates="trade_analyses")
+    trade = relationship("Trade")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="trade_analyses")
 
     __table_args__ = (
         Index("idx_trade_analysis_trade", "trade_id"),
@@ -285,8 +285,8 @@ class PerformanceComparison(Base):
     comparison_timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
     
     # Relationships
-    account = relationship("Account", back_populates="performance_comparisons")
-    strategy = relationship("Strategy", back_populates="performance_comparisons")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="performance_comparisons")
     benchmark = relationship("BenchmarkData", back_populates="comparisons")
 
     __table_args__ = (
@@ -341,8 +341,8 @@ class PerformanceAttribution(Base):
     attribution_timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
     
     # Relationships
-    account = relationship("Account", back_populates="performance_attributions")
-    strategy = relationship("Strategy", back_populates="performance_attributions")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="performance_attributions")
 
     __table_args__ = (
         Index("idx_performance_attribution_account", "account_id"),
@@ -404,8 +404,8 @@ class PerformanceSummary(Base):
     last_updated = Column(DateTime, default=datetime.utcnow, nullable=False)
     
     # Relationships
-    account = relationship("Account", back_populates="performance_summaries")
-    strategy = relationship("Strategy", back_populates="performance_summaries")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="performance_summaries")
 
     __table_args__ = (
         Index("idx_performance_summary_account_date", "account_id", "summary_date"),

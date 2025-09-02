@@ -69,7 +69,7 @@ class RiskLimits(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="risk_limits")
+    account = relationship("Account")
     risk_events = relationship("RiskEvent", back_populates="risk_limit")
 
 
@@ -111,7 +111,7 @@ class AccountMetrics(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="account_metrics")
+    account = relationship("Account")
 
 
 class DrawdownHistory(Base):
@@ -141,7 +141,7 @@ class DrawdownHistory(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="drawdown_history")
+    account = relationship("Account")
 
 
 class RiskEvent(Base):
@@ -177,9 +177,9 @@ class RiskEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="risk_events")
+    account = relationship("Account")
     risk_limit = relationship("RiskLimits", back_populates="risk_events")
-    trade = relationship("Trade", back_populates="risk_events")
+    trade = relationship("Trade")
 
 
 class DailyRiskSummary(Base):
@@ -221,7 +221,7 @@ class DailyRiskSummary(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="daily_risk_summaries")
+    account = relationship("Account")
 
 
 class PositionRisk(Base):
@@ -261,21 +261,21 @@ class PositionRisk(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # Relationships
-    account = relationship("Account", back_populates="position_risks")
+    account = relationship("Account")
 
 
 # Add relationships to existing models
-def add_risk_relationships():
-    """Add risk management relationships to existing models"""
-    from app.models.trading import Account, Trade
-    
-    # Account relationships
-    Account.risk_limits = relationship("RiskLimits", back_populates="account")
-    Account.account_metrics = relationship("AccountMetrics", back_populates="account")
-    Account.drawdown_history = relationship("DrawdownHistory", back_populates="account")
-    Account.risk_events = relationship("RiskEvent", back_populates="account")
-    Account.daily_risk_summaries = relationship("DailyRiskSummary", back_populates="account")
-    Account.position_risks = relationship("PositionRisk", back_populates="account")
-    
-    # Trade relationships
-    Trade.risk_events = relationship("RiskEvent", back_populates="trade")
+# def add_risk_relationships():
+#     """Add risk management relationships to existing models"""
+#     from app.models.trading import Account, Trade
+#     
+#     # Account relationships
+#     Account.risk_limits = relationship("RiskLimits", back_populates="account")
+#     Account.account_metrics = relationship("AccountMetrics", back_populates="account")
+#     Account.drawdown_history = relationship("DrawdownHistory", back_populates="account")
+#     Account.risk_events = relationship("RiskEvent", back_populates="account")
+#     Account.daily_risk_summaries = relationship("DailyRiskSummary", back_populates="account")
+#     Account.position_risks = relationship("PositionRisk", back_populates="account")
+#     
+#     # Trade relationships
+#     Trade.risk_events = relationship("RiskEvent", back_populates="trade")

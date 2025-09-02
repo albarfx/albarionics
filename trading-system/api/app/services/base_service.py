@@ -83,7 +83,9 @@ class BaseService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             db_obj = self.model(**obj_data)
             session.add(db_obj)
             await session.flush()
-            await session.refresh(db_obj)
+            
+            # Simple refresh without relationship loading to avoid SQLAlchemy conflicts
+            await session.refresh(db_obj, attribute_names=[col.name for col in self.model.__table__.columns])
             
             logger.info(f"Created {self.model.__name__} with ID: {db_obj.id}")
             return db_obj

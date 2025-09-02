@@ -104,7 +104,19 @@ class Strategy(Base):
     # Relationships
     signals = relationship("TradingSignal", back_populates="strategy", cascade="all, delete-orphan")
     backtests = relationship("Backtest", back_populates="strategy", cascade="all, delete-orphan")
-    performance_metrics = relationship("StrategyPerformance", back_populates="strategy", cascade="all, delete-orphan")
+    strategy_performance = relationship("StrategyPerformance", back_populates="strategy", cascade="all, delete-orphan")
+    
+    # Advanced Risk Management Relationships
+    var_calculations = relationship("VaRCalculation")
+    stress_tests = relationship("StressTest")
+    portfolio_risk_metrics = relationship("PortfolioRiskMetrics")
+    
+    # Performance Analytics Relationships
+    performance_metrics = relationship("PerformanceMetrics")
+    trade_analyses = relationship("TradeAnalysis")
+    performance_comparisons = relationship("PerformanceComparison")
+    performance_attributions = relationship("PerformanceAttribution")
+    performance_summaries = relationship("PerformanceSummary")
 
     # Indexes
     __table_args__ = (
@@ -309,7 +321,7 @@ class StrategyPerformance(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
-    strategy = relationship("Strategy", back_populates="performance_metrics")
+    strategy = relationship("Strategy", back_populates="strategy_performance")
     
     # Indexes
     __table_args__ = (

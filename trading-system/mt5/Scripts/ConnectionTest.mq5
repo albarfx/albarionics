@@ -123,7 +123,7 @@ void TestHealthEndpoint(RestClient* client)
    Print("\n🏥 Test 2: Health Check Endpoint");
    Print("----------------------------------");
    
-   HttpResponse response = client.Get("/health");
+   HttpResponse response = client.Get("/api/v1/health/basic");
    
    if(response.success && response.status_code == 200)
    {
@@ -308,7 +308,7 @@ void TestPerformance(RestClient* client)
    
    for(int i = 0; i < test_count; i++)
    {
-      HttpResponse response = client.Get("/health");
+      HttpResponse response = client.Get("/api/v1/health/basic");
       if(response.success)
       {
          successful_requests++;

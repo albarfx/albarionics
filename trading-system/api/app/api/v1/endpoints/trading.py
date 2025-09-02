@@ -10,6 +10,7 @@ import time
 import uuid
 
 from app.core.database import get_db
+from app.core.database_ha import get_ha_write_db, get_ha_read_db, ha_transactional, db_circuit_breaker
 from app.services.trading_service import TradingService
 from app.services.base_service import NotFoundError, DatabaseError
 from app.schemas.trading import (
@@ -60,11 +61,14 @@ async def get_trades(
             limit=pagination.per_page
         )
         
+        total_pages = max(1, (total + pagination.per_page - 1) // pagination.per_page)
+        
         return TradeListResponse(
             data=[TradeResponse.from_orm(trade) for trade in trades],
             total=total,
             page=pagination.page,
             per_page=pagination.per_page,
+            total_pages=total_pages,
             message="Trades retrieved successfully",
             timestamp=time.time()
         )
@@ -80,6 +84,7 @@ async def create_trade(
 ):
     """Create a new trade."""
     try:
+        # Use standard database connection for reliable operation
         trade = await trading_service.create_trade(session, trade_data)
         await session.commit()
         
@@ -193,11 +198,14 @@ async def get_orders(
             limit=pagination.per_page
         )
         
+        total_pages = max(1, (total + pagination.per_page - 1) // pagination.per_page)
+        
         return OrderListResponse(
             data=[OrderResponse.from_orm(order) for order in orders],
             total=total,
             page=pagination.page,
             per_page=pagination.per_page,
+            total_pages=total_pages,
             message="Orders retrieved successfully",
             timestamp=time.time()
         )
@@ -302,11 +310,14 @@ async def get_positions(
             limit=pagination.per_page
         )
         
+        total_pages = max(1, (total + pagination.per_page - 1) // pagination.per_page)
+        
         return PositionListResponse(
             data=[PositionResponse.from_orm(position) for position in positions],
             total=total,
             page=pagination.page,
             per_page=pagination.per_page,
+            total_pages=total_pages,
             message="Positions retrieved successfully",
             timestamp=time.time()
         )

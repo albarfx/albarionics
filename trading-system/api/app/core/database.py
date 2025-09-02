@@ -175,15 +175,22 @@ class DatabaseHealthCheck:
         if engine is None:
             return {"status": "not_initialized"}
         
-        pool = engine.pool
-        return {
-            "status": "initialized",
-            "pool_size": pool.size(),
-            "checked_in": pool.checkedin(),
-            "checked_out": pool.checkedout(),
-            "overflow": pool.overflow(),
-            "invalid": pool.invalid(),
-        }
+        try:
+            pool = engine.pool
+            return {
+                "status": "initialized",
+                "pool_size": pool.size(),
+                "checked_in": pool.checkedin(),
+                "checked_out": pool.checkedout(),
+                "overflow": pool.overflow(),
+                "total_connections": pool.size() + pool.overflow(),
+            }
+        except Exception as e:
+            logger.error(f"Failed to get connection info: {e}")
+            return {
+                "status": "error",
+                "error": str(e)
+            }
 
 
 # Transaction decorator for service layer

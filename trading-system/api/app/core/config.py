@@ -29,11 +29,21 @@ class Settings(BaseSettings):
     
     # Database Configuration
     DATABASE_URL: str
-    DATABASE_POOL_SIZE: int = 20
-    DATABASE_MAX_OVERFLOW: int = 30
-    DATABASE_POOL_TIMEOUT: int = 30
-    DATABASE_POOL_RECYCLE: int = 3600
+    DATABASE_POOL_SIZE: int = 25
+    DATABASE_MAX_OVERFLOW: int = 50
+    DATABASE_POOL_TIMEOUT: int = 20
+    DATABASE_POOL_RECYCLE: int = 1800  # 30 minutes
     DATABASE_ECHO: bool = False
+    DATABASE_CONNECT_TIMEOUT: int = 10
+    DATABASE_COMMAND_TIMEOUT: int = 30
+    DATABASE_READ_REPLICAS: Optional[List[str]] = None
+    
+    # High Availability Configuration
+    HA_ENABLED: bool = True
+    LOAD_BALANCER_ENABLED: bool = True
+    CIRCUIT_BREAKER_ENABLED: bool = True
+    CIRCUIT_BREAKER_FAILURE_THRESHOLD: int = 5
+    CIRCUIT_BREAKER_RECOVERY_TIMEOUT: int = 60
     
     # Redis Configuration
     REDIS_URL: str = "redis://localhost:6379/0"

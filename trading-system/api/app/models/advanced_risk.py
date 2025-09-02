@@ -95,8 +95,8 @@ class VaRCalculation(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
-    account = relationship("Account", back_populates="var_calculations")
-    strategy = relationship("Strategy", back_populates="var_calculations")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="var_calculations")
     component_vars = relationship("ComponentVaR", back_populates="var_calculation", cascade="all, delete-orphan")
 
     # Indexes
@@ -191,7 +191,7 @@ class CorrelationMatrix(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
-    account = relationship("Account", back_populates="correlation_matrices")
+    account = relationship("Account")
     correlation_changes = relationship("CorrelationChange", back_populates="correlation_matrix", cascade="all, delete-orphan")
 
     # Indexes
@@ -290,8 +290,8 @@ class StressTest(Base):
     created_by = Column(String(100), nullable=True)
     
     # Relationships
-    account = relationship("Account", back_populates="stress_tests")
-    strategy = relationship("Strategy", back_populates="stress_tests")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="stress_tests")
     stress_results = relationship("StressTestResult", back_populates="stress_test", cascade="all, delete-orphan")
 
     # Indexes
@@ -465,8 +465,8 @@ class PortfolioRiskMetrics(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
-    account = relationship("Account", back_populates="portfolio_risk_metrics")
-    strategy = relationship("Strategy", back_populates="portfolio_risk_metrics")
+    account = relationship("Account")
+    strategy = relationship("Strategy", overlaps="portfolio_risk_metrics")
 
     # Indexes
     __table_args__ = (

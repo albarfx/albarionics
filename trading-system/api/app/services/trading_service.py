@@ -5,7 +5,7 @@ Contains business logic for trades, orders, and positions.
 
 from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, or_, func
+from sqlalchemy import select, and_, or_, func, text
 from datetime import datetime, timedelta
 import logging
 import uuid
@@ -37,7 +37,85 @@ class TradingService:
         trade_data: TradeCreate
     ) -> Trade:
         """
-        Create a new trade.
+        Create a new trade using direct SQL to avoid ORM issues.
+        
+        Args:
+            session: Database session
+            trade_data: Trade creation data
+            
+        Returns:
+            Created trade instance
+        """
+        try:
+            # Generate unique identifiers
+            trade_uuid = uuid.uuid4()
+            trade_id = f"TRADE_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+            now = datetime.utcnow()
+            
+            # Direct SQL insertion to bypass ORM relationship issues
+            insert_query = text("""
+                INSERT INTO trades (
+                    id, trade_id, account_id, symbol, order_type, volume, open_price, 
+                    status, opened_at, created_at, updated_at
+                ) VALUES (
+                    :id, :trade_id, :account_id, :symbol, :order_type, :volume, :open_price,
+                    :status, :opened_at, :created_at, :updated_at
+                ) RETURNING id, trade_id, account_id, symbol, order_type, volume, open_price, status, opened_at
+            """)
+            
+            # Execute direct SQL insertion
+            result = await session.execute(insert_query, {
+                'id': trade_uuid,
+                'trade_id': trade_id,
+                'account_id': trade_data.account_id,
+                'symbol': trade_data.symbol.upper(),
+                'order_type': trade_data.order_type,
+                'volume': float(trade_data.volume),
+                'open_price': float(trade_data.open_price),
+                'status': 'open',
+                'opened_at': now,
+                'created_at': now,
+                'updated_at': now
+            })
+            
+            # Get the inserted row
+            row = result.fetchone()
+            if not row:
+                raise DatabaseError("Failed to create trade - no row returned")
+            
+            # Commit the transaction
+            await session.commit()
+            
+            # Create Trade object from the result
+            trade = Trade(
+                id=row.id,
+                trade_id=row.trade_id,
+                account_id=row.account_id,
+                symbol=row.symbol,
+                order_type=row.order_type,
+                volume=row.volume,
+                open_price=row.open_price,
+                status=row.status,
+                opened_at=row.opened_at,
+                created_at=now,
+                updated_at=now
+            )
+            
+            logger.info(f"Created trade {trade.trade_id} for account {trade.account_id} using direct SQL")
+            return trade
+            
+        except Exception as e:
+            logger.error(f"Error creating trade with direct SQL: {e}")
+            await session.rollback()
+            raise DatabaseError(f"Failed to create trade: {str(e)}")
+
+    async def create_trade_orm(
+        self,
+        session: AsyncSession,
+        trade_data: TradeCreate
+    ) -> Trade:
+        """
+        Create a new trade using ORM (fallback method).
         
         Args:
             session: Database session
@@ -76,7 +154,7 @@ class TradingService:
         trade_id: uuid.UUID
     ) -> Optional[Trade]:
         """Get a trade by ID."""
-        return await self.trade_service.get(session, trade_id, load_relationships=['account'])
+        return await self.trade_service.get(session, trade_id)
 
     async def get_trade_by_trade_id(
         self,
@@ -85,7 +163,7 @@ class TradingService:
     ) -> Optional[Trade]:
         """Get a trade by external trade ID."""
         return await self.trade_service.get_by_field(
-            session, 'trade_id', trade_id, load_relationships=['account']
+            session, 'trade_id', trade_id
         )
 
     async def get_trades(
@@ -122,8 +200,7 @@ class TradingService:
                 limit=limit,
                 filters=filter_dict,
                 order_by=order_by,
-                order_desc=True,
-                load_relationships=['account']
+                order_desc=True
             )
             
             # Get total count
