@@ -142,3 +142,26 @@ async def startup_check() -> Dict[str, Any]:
         "status": "started",
         "timestamp": time.time()
     }
+
+
+@router.post("/basic")
+async def tradingbot_heartbeat(heartbeat_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    TradingBot heartbeat endpoint.
+    Accepts heartbeat data from MT5 TradingBot Expert Advisor.
+    """
+    return {
+        "status": "heartbeat_received",
+        "timestamp": time.time(),
+        "service": "MT5 Trading System API",
+        "version": "1.0.0",
+        "heartbeat_acknowledged": True,
+        "received_data": {
+            "account": heartbeat_data.get("account"),
+            "server": heartbeat_data.get("server"),
+            "terminal": heartbeat_data.get("terminal"),
+            "ea_version": heartbeat_data.get("ea_version"),
+            "positions_count": heartbeat_data.get("positions_count"),
+            "orders_count": heartbeat_data.get("orders_count")
+        }
+    }

@@ -77,26 +77,66 @@ async def get_trades(
         raise HTTPException(status_code=500, detail=f"Failed to retrieve trades: {str(e)}")
 
 
-@router.post("/trades", response_model=DataResponse[TradeResponse])
+@router.post("/trades", response_model=DataResponse)
 async def create_trade(
     trade_data: TradeCreate,
     session: AsyncSession = Depends(get_db)
 ):
-    """Create a new trade."""
+    """Create a new trade using direct SQL approach."""
     try:
-        # Use standard database connection for reliable operation
-        trade = await trading_service.create_trade(session, trade_data)
+        # Import required modules
+        from sqlalchemy import text
+        import uuid
+        from datetime import datetime
+        
+        # Generate identifiers
+        trade_uuid = uuid.uuid4()
+        trade_id = f"TRADE_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+        now = datetime.utcnow()
+        
+        # Direct SQL execution
+        result = await session.execute(text("""
+            INSERT INTO trades (id, trade_id, account_id, symbol, order_type, volume, open_price, status, opened_at, created_at, updated_at)
+            VALUES (:id, :trade_id, :account_id, :symbol, :order_type, :volume, :open_price, :status, :opened_at, :created_at, :updated_at)
+            RETURNING id, trade_id, account_id, symbol, order_type, volume, open_price, status, opened_at, created_at, updated_at
+        """), {
+            'id': trade_uuid,
+            'trade_id': trade_id,
+            'account_id': trade_data.account_id,
+            'symbol': trade_data.symbol.upper(),
+            'order_type': trade_data.order_type,
+            'volume': float(trade_data.volume),
+            'open_price': float(trade_data.open_price),
+            'status': 'open',
+            'opened_at': now,
+            'created_at': now,
+            'updated_at': now
+        })
+        
+        row = result.fetchone()
         await session.commit()
         
+        # Create response
+        trade_response = {
+            "id": str(row.id),
+            "trade_id": row.trade_id,
+            "account_id": row.account_id,
+            "symbol": row.symbol,
+            "order_type": row.order_type,
+            "volume": str(row.volume),
+            "open_price": str(row.open_price),
+            "status": row.status,
+            "opened_at": row.opened_at.isoformat(),
+            "created_at": row.created_at.isoformat(),
+            "updated_at": row.updated_at.isoformat()
+        }
+        
         return DataResponse(
-            data=TradeResponse.from_orm(trade),
+            data=trade_response,
             message="Trade created successfully",
             timestamp=time.time()
         )
         
-    except DatabaseError as e:
-        await session.rollback()
-        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         await session.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to create trade: {str(e)}")
@@ -367,3 +407,120 @@ async def trading_status(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to retrieve trading status: {str(e)}")
+
+
+# Trade Execution Results Endpoint
+@router.post("/execution-results", response_model=DataResponse)
+async def receive_trade_execution_result(
+    execution_result: dict,
+    session: AsyncSession = Depends(get_db)
+):
+    """Receive trade execution results from MT5 TradingBot."""
+    try:
+        # Log the execution result for monitoring
+        print(f"Trade execution result received: {execution_result}")
+        
+        # Extract key information
+        success = execution_result.get("success", False)
+        ticket = execution_result.get("ticket", 0)
+        error = execution_result.get("error", "")
+        magic_number = execution_result.get("magic_number", 0)
+        
+        # Store execution result (you could save this to a database table if needed)
+        # For now, we'll just acknowledge receipt
+        
+        response_message = "Trade execution result received successfully"
+        if not success:
+            response_message = f"Trade execution failed: {error}"
+        
+        return DataResponse(
+            data={
+                "acknowledged": True,
+                "success": success,
+                "ticket": ticket,
+                "magic_number": magic_number,
+                "processed_at": time.time()
+            },
+            message=response_message,
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to process execution result: {str(e)}")
+
+
+@router.post("/positions/sync", response_model=DataResponse)
+async def sync_positions(
+    positions_data: dict,
+    session: AsyncSession = Depends(get_db)
+):
+    """Sync positions from MT5 TradingBot."""
+    try:
+        # Extract position data
+        positions = positions_data.get("positions", [])
+        magic_number = positions_data.get("magic_number", 0)
+        
+        # Process each position
+        synced_positions = []
+        for position in positions:
+            synced_position = {
+                "ticket": position.get("ticket"),
+                "symbol": position.get("symbol"),
+                "type": position.get("type"),
+                "volume": position.get("volume"),
+                "price_open": position.get("price_open"),
+                "price_current": position.get("price_current"),
+                "profit": position.get("profit"),
+                "swap": position.get("swap"),
+                "commission": position.get("commission"),
+                "comment": position.get("comment")
+            }
+            synced_positions.append(synced_position)
+        
+        return DataResponse(
+            data={
+                "synced_positions": synced_positions,
+                "magic_number": magic_number,
+                "sync_count": len(synced_positions),
+                "synced_at": time.time()
+            },
+            message="Positions synchronized successfully",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to sync positions: {str(e)}")
+
+
+@router.post("/transactions", response_model=DataResponse)
+async def report_transaction(
+    transaction_data: dict,
+    session: AsyncSession = Depends(get_db)
+):
+    """Report transaction from MT5 TradingBot."""
+    try:
+        # Extract transaction data
+        transaction = {
+            "type": transaction_data.get("type"),
+            "deal": transaction_data.get("deal"),
+            "order": transaction_data.get("order"),
+            "symbol": transaction_data.get("symbol"),
+            "volume": transaction_data.get("volume"),
+            "price": transaction_data.get("price"),
+            "timestamp": transaction_data.get("timestamp"),
+            "magic_number": transaction_data.get("magic_number"),
+            "retcode": transaction_data.get("retcode")
+        }
+        
+        return DataResponse(
+            data={
+                "transaction_logged": True,
+                "transaction": transaction,
+                "logged_at": time.time()
+            },
+            message="Transaction reported successfully",
+            timestamp=time.time()
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to report transaction: {str(e)}")

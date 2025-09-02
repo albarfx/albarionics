@@ -143,8 +143,8 @@ class TradeResponse(TradeBase):
     account_id: str = Field(..., description="Trading account ID")
     open_price: Decimal = Field(..., description="Opening price")
     close_price: Optional[Decimal] = Field(default=None, description="Closing price")
-    commission: Decimal = Field(default=0, description="Commission paid")
-    swap: Decimal = Field(default=0, description="Swap/rollover charges")
+    commission: Optional[Decimal] = Field(default=None, description="Commission paid")
+    swap: Optional[Decimal] = Field(default=None, description="Swap/rollover charges")
     profit: Optional[Decimal] = Field(default=None, description="Realized profit/loss")
     status: TradeStatus = Field(..., description="Current trade status")
     opened_at: datetime = Field(..., description="When the trade was opened")
@@ -154,6 +154,7 @@ class TradeResponse(TradeBase):
     updated_at: Optional[datetime] = Field(default=None, description="When the record was last updated")
 
     class Config:
+        from_attributes = True
         schema_extra = {
             "example": {
                 "id": "123e4567-e89b-12d3-a456-426614174000",
@@ -386,6 +387,7 @@ class OrderResponse(OrderBase):
     updated_at: Optional[datetime] = Field(default=None, description="When the order was last updated")
 
     class Config:
+        from_attributes = True
         schema_extra = {
             "example": {
                 "id": "123e4567-e89b-12d3-a456-426614174001",
@@ -426,6 +428,7 @@ class PositionResponse(BaseModel):
     updated_at: Optional[datetime] = Field(default=None, description="When the record was last updated")
 
     class Config:
+        from_attributes = True
         use_enum_values = True
         schema_extra = {
             "example": {

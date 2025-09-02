@@ -321,7 +321,7 @@ string RestClient::UrlEncode(string text)
 //+------------------------------------------------------------------+
 bool RestClient::TestConnection()
 {
-   HttpResponse response = Get("/health");
+   HttpResponse response = Get("/api/v1/health/basic");
    
    if(response.success && response.status_code == 200)
    {

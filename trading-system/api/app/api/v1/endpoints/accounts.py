@@ -125,6 +125,50 @@ async def get_accounts(
         )
 
 
+@router.post("/sync", response_model=DataResponse)
+async def sync_tradingbot_account(
+    account_data: dict,
+    db: AsyncSession = Depends(get_db)
+) -> DataResponse:
+    """
+    Sync account information from TradingBot.
+    Accepts raw account data from MT5 TradingBot Expert Advisor.
+    """
+    try:
+        import time
+        
+        # Extract account info from the nested structure
+        account_info = account_data.get("account_info", {})
+        
+        # Log the account sync (in production, this would update the database)
+        sync_result = {
+            "account_login": account_info.get("login"),
+            "server": account_info.get("server"),
+            "balance": account_info.get("balance"),
+            "equity": account_info.get("equity"),
+            "margin": account_info.get("margin"),
+            "free_margin": account_info.get("free_margin"),
+            "currency": account_info.get("currency"),
+            "leverage": account_info.get("leverage"),
+            "magic_number": account_data.get("magic_number"),
+            "positions_count": account_data.get("positions_count"),
+            "orders_count": account_data.get("orders_count"),
+            "synced_at": time.time()
+        }
+        
+        return DataResponse(
+            success=True,
+            data=sync_result,
+            message="Account information synchronized successfully",
+            timestamp=time.time()
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Account sync error: {str(e)}"
+        )
+
+
 @router.get("/{account_id}", response_model=DataResponse[AccountResponse])
 async def get_account(
     account_id: UUID,

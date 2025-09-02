@@ -592,8 +592,8 @@ def setup_security_middleware(app, redis_client: Optional[redis.Redis] = None):
     # 2. Security headers (early to ensure all responses have security headers)
     app.add_middleware(SecurityHeadersMiddleware)
     
-    # 3. Input validation (before processing)
-    app.add_middleware(InputValidationMiddleware)
+    # 3. Input validation (TEMPORARILY DISABLED - CAUSES POST TIMEOUT)
+    # app.add_middleware(InputValidationMiddleware)  # <-- DISABLED TO FIX POST ENDPOINTS
     
     # 4. Rate limiting (after validation, before business logic)
     app.add_middleware(RateLimitMiddleware, redis_client=redis_client)

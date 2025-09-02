@@ -681,7 +681,7 @@ void SendOrderError(string json_data, string error_message)
    error_json += "\"request_id\":\"" + request_id + "\"";
    error_json += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/trading/trades", error_json);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/execution-results", error_json);
    
    if(!response.success)
    {
@@ -708,7 +708,7 @@ void SendTradeResult(const ApiTradeResult &result)
    result_json += "\"magic_number\":" + IntegerToString(MAGIC_NUMBER);
    result_json += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/trading/trades", result_json);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/execution-results", result_json);
    
    if(!response.success)
    {

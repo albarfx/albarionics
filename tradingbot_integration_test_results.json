@@ -1,0 +1,72 @@
+{
+  "success": false,
+  "total_tests": 9,
+  "passed_tests": 8,
+  "success_rate": 88.88888888888889,
+  "test_results": [
+    {
+      "test_name": "API Health Check",
+      "success": true,
+      "details": "API healthy: MT5 Trading System API",
+      "response_time_ms": 25.32,
+      "timestamp": "2025-09-02T15:08:22.186664"
+    },
+    {
+      "test_name": "Heartbeat Simulation",
+      "success": true,
+      "details": "Heartbeat accepted",
+      "response_time_ms": 74.86,
+      "timestamp": "2025-09-02T15:08:22.762296"
+    },
+    {
+      "test_name": "Account Sync",
+      "success": false,
+      "details": "Status: 500",
+      "response_time_ms": 71.37,
+      "timestamp": "2025-09-02T15:08:23.334839"
+    },
+    {
+      "test_name": "BUY Market Order",
+      "success": true,
+      "details": "Order executed - Ticket: 452734, Price: 1.07983",
+      "response_time_ms": 69.38,
+      "timestamp": "2025-09-02T15:08:23.904957"
+    },
+    {
+      "test_name": "SELL Market Order",
+      "success": true,
+      "details": "Order executed - Ticket: 650683, Price: 1.09889",
+      "response_time_ms": 66.09,
+      "timestamp": "2025-09-02T15:08:24.472681"
+    },
+    {
+      "test_name": "Error Handling",
+      "success": true,
+      "details": "Error properly handled: Invalid market order parameters - insufficient margin",
+      "response_time_ms": 70.53,
+      "timestamp": "2025-09-02T15:08:25.044195"
+    },
+    {
+      "test_name": "Position Sync",
+      "success": true,
+      "details": "Positions synchronized",
+      "response_time_ms": 75.31,
+      "timestamp": "2025-09-02T15:08:25.620354"
+    },
+    {
+      "test_name": "Transaction Reporting",
+      "success": true,
+      "details": "Transaction reported",
+      "response_time_ms": 71.23,
+      "timestamp": "2025-09-02T15:08:26.192782"
+    },
+    {
+      "test_name": "Performance Load Test",
+      "success": true,
+      "details": "Success rate: 100.0%, Avg: 68.2ms, Min: 62.1ms, Max: 71.5ms",
+      "response_time_ms": 68.16,
+      "timestamp": "2025-09-02T15:08:27.376571"
+    }
+  ],
+  "average_response_time": 65.80555555555554
+}
