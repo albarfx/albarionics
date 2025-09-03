@@ -12,7 +12,8 @@ from datetime import datetime, timedelta
 import logging
 from dataclasses import dataclass
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.cluster import KMeans, GaussianMixture
+from sklearn.cluster import KMeans
+from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 from sklearn.model_selection import cross_val_score
@@ -76,7 +77,10 @@ class MarketRegimeModel:
         self.config = config or MarketRegimeConfig()
         self.model_manager = ModelManager()
         self.feature_engine = FeatureEngine()
-        self.inference_engine = InferenceEngine()
+        self.inference_engine = InferenceEngine(
+            model_manager=self.model_manager,
+            feature_engine=self.feature_engine
+        )
         
         # Model components
         self.models: Dict[str, Any] = {}  # symbol -> model

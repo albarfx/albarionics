@@ -76,7 +76,10 @@ class VolatilityForecastingModel:
         self.config = config or VolatilityForecastingConfig()
         self.model_manager = ModelManager()
         self.feature_engine = FeatureEngine()
-        self.inference_engine = InferenceEngine()
+        self.inference_engine = InferenceEngine(
+            model_manager=self.model_manager,
+            feature_engine=self.feature_engine
+        )
         
         # Model components
         self.models: Dict[str, Dict[int, Any]] = {}  # symbol -> horizon -> model

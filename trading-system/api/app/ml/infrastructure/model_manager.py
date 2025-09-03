@@ -63,8 +63,8 @@ class ModelManager:
     """
     
     def __init__(self, models_directory: Optional[str] = None):
-        self.models_directory = Path(models_directory or "models")
-        self.models_directory.mkdir(exist_ok=True)
+        self.models_directory = Path(models_directory or "/tmp/models")
+        self.models_directory.mkdir(exist_ok=True, parents=True)
         
         # Model registry
         self.model_registry: Dict[str, ModelMetadata] = {}

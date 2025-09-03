@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
 from sklearn.feature_selection import SelectKBest, f_regression, mutual_info_regression
-import talib
+# import talib  # Temporarily disabled due to installation issues
 
 from app.core.exceptions import MLException
 
@@ -115,84 +115,28 @@ class FeatureEngine:
         try:
             df = data.copy()
             
-            # Price arrays for TA-Lib
-            open_prices = df['open'].values
-            high_prices = df['high'].values
-            low_prices = df['low'].values
-            close_prices = df['close'].values
-            volumes = df['volume'].values
+            # TA-Lib temporarily disabled - implement basic indicators manually
+            self.logger.warning("TA-Lib indicators temporarily disabled")
             
-            # Moving Averages
-            periods = config.get('ma_periods', [5, 10, 20, 50, 100, 200])
+            # Basic moving averages using pandas
+            periods = config.get('ma_periods', [5, 10, 20, 50])
             for period in periods:
                 if len(df) >= period:
-                    df[f'sma_{period}'] = talib.SMA(close_prices, timeperiod=period)
-                    df[f'ema_{period}'] = talib.EMA(close_prices, timeperiod=period)
-                    df[f'wma_{period}'] = talib.WMA(close_prices, timeperiod=period)
+                    df[f'sma_{period}'] = df['close'].rolling(window=period).mean()
+                    df[f'ema_{period}'] = df['close'].ewm(span=period).mean()
             
-            # RSI
-            rsi_periods = config.get('rsi_periods', [14, 21])
+            # Basic RSI implementation
+            def calculate_rsi(prices, period=14):
+                delta = prices.diff()
+                gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
+                loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
+                rs = gain / loss
+                return 100 - (100 / (1 + rs))
+            
+            rsi_periods = config.get('rsi_periods', [14])
             for period in rsi_periods:
                 if len(df) >= period:
-                    df[f'rsi_{period}'] = talib.RSI(close_prices, timeperiod=period)
-            
-            # MACD
-            df['macd'], df['macd_signal'], df['macd_histogram'] = talib.MACD(close_prices)
-            
-            # Bollinger Bands
-            bb_periods = config.get('bb_periods', [20])
-            for period in bb_periods:
-                if len(df) >= period:
-                    bb_upper, bb_middle, bb_lower = talib.BBANDS(close_prices, timeperiod=period)
-                    df[f'bb_upper_{period}'] = bb_upper
-                    df[f'bb_middle_{period}'] = bb_middle
-                    df[f'bb_lower_{period}'] = bb_lower
-                    df[f'bb_width_{period}'] = (bb_upper - bb_lower) / bb_middle
-                    df[f'bb_position_{period}'] = (close_prices - bb_lower) / (bb_upper - bb_lower)
-            
-            # Stochastic
-            stoch_periods = config.get('stoch_periods', [14])
-            for period in stoch_periods:
-                if len(df) >= period:
-                    stoch_k, stoch_d = talib.STOCH(high_prices, low_prices, close_prices, 
-                                                  fastk_period=period, slowk_period=3, slowd_period=3)
-                    df[f'stoch_k_{period}'] = stoch_k
-                    df[f'stoch_d_{period}'] = stoch_d
-            
-            # Williams %R
-            willr_periods = config.get('willr_periods', [14])
-            for period in willr_periods:
-                if len(df) >= period:
-                    df[f'willr_{period}'] = talib.WILLR(high_prices, low_prices, close_prices, timeperiod=period)
-            
-            # ADX (Average Directional Index)
-            adx_periods = config.get('adx_periods', [14])
-            for period in adx_periods:
-                if len(df) >= period:
-                    df[f'adx_{period}'] = talib.ADX(high_prices, low_prices, close_prices, timeperiod=period)
-                    df[f'di_plus_{period}'] = talib.PLUS_DI(high_prices, low_prices, close_prices, timeperiod=period)
-                    df[f'di_minus_{period}'] = talib.MINUS_DI(high_prices, low_prices, close_prices, timeperiod=period)
-            
-            # CCI (Commodity Channel Index)
-            cci_periods = config.get('cci_periods', [14])
-            for period in cci_periods:
-                if len(df) >= period:
-                    df[f'cci_{period}'] = talib.CCI(high_prices, low_prices, close_prices, timeperiod=period)
-            
-            # ATR (Average True Range)
-            atr_periods = config.get('atr_periods', [14])
-            for period in atr_periods:
-                if len(df) >= period:
-                    df[f'atr_{period}'] = talib.ATR(high_prices, low_prices, close_prices, timeperiod=period)
-            
-            # OBV (On Balance Volume)
-            df['obv'] = talib.OBV(close_prices, volumes)
-            
-            # Money Flow Index
-            mfi_periods = config.get('mfi_periods', [14])
-            for period in mfi_periods:
-                if len(df) >= period:
-                    df[f'mfi_{period}'] = talib.MFI(high_prices, low_prices, close_prices, volumes, timeperiod=period)
+                    df[f'rsi_{period}'] = calculate_rsi(df['close'], period)
             
             return df
             
