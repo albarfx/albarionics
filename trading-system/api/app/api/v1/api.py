@@ -5,7 +5,7 @@ Includes all endpoint routers and API configuration.
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import health, trading, accounts, risk, market_data, websocket, strategy, advanced_risk, performance, notifications, auth
+from app.api.v1.endpoints import health, trading, accounts, risk, market_data, websocket, strategy, advanced_risk, performance, notifications, auth, ml
 
 api_router = APIRouter()
 
@@ -76,6 +76,12 @@ api_router.include_router(
     tags=["Authentication & Authorization"]
 )
 
+api_router.include_router(
+    ml.router,
+    prefix="/ml",
+    tags=["Machine Learning"]
+)
+
 # Root API endpoint
 @api_router.get("/", tags=["API Info"])
 async def api_info():
@@ -94,7 +100,8 @@ async def api_info():
             "websocket": "/ws",
             "strategy": "/strategy",
             "notifications": "/notifications",
-            "auth": "/auth"
+            "auth": "/auth",
+            "ml": "/ml"
         },
         "documentation": "/docs"
     }

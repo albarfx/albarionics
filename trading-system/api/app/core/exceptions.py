@@ -115,6 +115,11 @@ class ConcurrencyException(TradingSystemException):
     pass
 
 
+class MLException(TradingSystemException):
+    """Raised for ML model-related errors."""
+    pass
+
+
 # Exception factory functions
 def create_validation_error(field: str, value: Any, message: str) -> ValidationException:
     """Create a validation exception with field details."""
