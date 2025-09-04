@@ -1,0 +1,326 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trading-system-ingress
+  namespace: trading-system-prod
+  labels:
+    app: trading-system
+    component: ingress
+    environment: production
+  annotations:
+    # NGINX Ingress Controller annotations
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    
+    # Rate limiting
+    nginx.ingress.kubernetes.io/rate-limit: "1000"
+    nginx.ingress.kubernetes.io/rate-limit-window: "1m"
+    nginx.ingress.kubernetes.io/rate-limit-connections: "100"
+    
+    # Security headers
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      add_header X-Frame-Options DENY;
+      add_header X-Content-Type-Options nosniff;
+      add_header X-XSS-Protection "1; mode=block";
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains";
+      add_header Referrer-Policy "strict-origin-when-cross-origin";
+      add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss: ws:;";
+    
+    # WebSocket support
+    nginx.ingress.kubernetes.io/proxy-set-headers: |
+      X-Forwarded-For $proxy_add_x_forwarded_for;
+      X-Forwarded-Proto $scheme;
+      X-Real-IP $remote_addr;
+      Host $host;
+    
+    # Certificate management (cert-manager)
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    cert-manager.io/acme-challenge-type: "http01"
+spec:
+  tls:
+    - hosts:
+        - trading.example.com
+        - api.trading.example.com
+        - dashboard.trading.example.com
+      secretName: trading-tls-secret
+  rules:
+    # Main API endpoints
+    - host: api.trading.example.com
+      http:
+        paths:
+          # Health check endpoint (no auth required)
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: trading-api-service
+                port:
+                  number: 80
+          
+          # API endpoints
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: trading-api-service
+                port:
+                  number: 80
+          
+          # WebSocket endpoints
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: trading-api-service
+                port:
+                  number: 80
+          
+          # Metrics endpoint (restricted access)
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: trading-api-internal
+                port:
+                  number: 9090
+    
+    # Web Dashboard
+    - host: dashboard.trading.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: trading-web-service
+                port:
+                  number: 80
+    
+    # Main domain (redirect to dashboard)
+    - host: trading.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: trading-web-service
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trading-monitoring-ingress
+  namespace: trading-system-prod
+  labels:
+    app: trading-monitoring
+    component: ingress
+    environment: production
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    
+    # Authentication for monitoring endpoints
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: monitoring-auth-secret
+    nginx.ingress.kubernetes.io/auth-realm: "Trading System Monitoring"
+    
+    # Rate limiting for monitoring
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/rate-limit-window: "1m"
+    
+    # Certificate management
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+    - hosts:
+        - monitoring.trading.example.com
+        - grafana.trading.example.com
+        - prometheus.trading.example.com
+      secretName: monitoring-tls-secret
+  rules:
+    # Grafana Dashboard
+    - host: grafana.trading.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana-service
+                port:
+                  number: 3000
+    
+    # Prometheus
+    - host: prometheus.trading.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-service
+                port:
+                  number: 9090
+    
+    # General monitoring endpoint
+    - host: monitoring.trading.example.com
+      http:
+        paths:
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana-service
+                port:
+                  number: 3000
+          - path: /prometheus
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-service
+                port:
+                  number: 9090
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: monitoring-auth-secret
+  namespace: trading-system-prod
+  labels:
+    app: trading-monitoring
+    component: auth
+    environment: production
+type: Opaque
+data:
+  # Basic auth credentials for monitoring access
+  # Format: username:password (base64 encoded)
+  # admin:monitoring_pass_2025
+  auth: YWRtaW46JGFwcjEkSDZ1eDRIazAkSWdYQ3VvMmttNkZUYzNLMUFGSGZuLg==
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trading-system-network-policy
+  namespace: trading-system-prod
+  labels:
+    app: trading-system
+    component: security
+    environment: production
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow ingress from NGINX Ingress Controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 3000
+    
+    # Allow internal communication within namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: trading-system-prod
+      ports:
+        - protocol: TCP
+          port: 5432  # PostgreSQL
+        - protocol: TCP
+          port: 6379  # Redis
+        - protocol: TCP
+          port: 8000  # API
+        - protocol: TCP
+          port: 9090  # Metrics
+    
+    # Allow monitoring from monitoring namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9090  # Metrics
+  
+  egress:
+    # Allow DNS resolution
+    - to: []
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    
+    # Allow HTTPS outbound (for external APIs)
+    - to: []
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+    
+    # Allow internal communication
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: trading-system-prod
+      ports:
+        - protocol: TCP
+          port: 5432  # PostgreSQL
+        - protocol: TCP
+          port: 6379  # Redis
+        - protocol: TCP
+          port: 8000  # API
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-service
+  namespace: trading-system-prod
+  labels:
+    app: grafana
+    component: monitoring
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+  selector:
+    app: grafana
+    environment: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-service
+  namespace: trading-system-prod
+  labels:
+    app: prometheus
+    component: monitoring
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+      protocol: TCP
+  selector:
+    app: prometheus
+    environment: production

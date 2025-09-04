@@ -1,0 +1,36 @@
+{
+  "test_summary": {
+    "strategy_name": "Conservative Market Making Test",
+    "test_date": "2025-09-04T03:16:43.939628",
+    "total_phases": 1,
+    "successful_phases": 0,
+    "overall_success": false
+  },
+  "phase_results": [
+    {
+      "phase_name": "Micro Testing",
+      "duration": "0:00:00.054998",
+      "success": false,
+      "trades_executed": 0,
+      "total_pnl": 0.0,
+      "max_drawdown": 0.0,
+      "uptime_pct": 0.0,
+      "metrics": {},
+      "errors": [
+        "Failed to start strategy execution"
+      ]
+    }
+  ],
+  "performance_summary": {
+    "total_trades": 0,
+    "total_pnl": 0.0,
+    "max_drawdown": 0.0,
+    "average_uptime": 0.0
+  },
+  "recommendations": [
+    "\u26a0 Strategy showed negative P&L - review spread settings and market conditions",
+    "\u2713 Low drawdown indicates good risk management",
+    "\u26a0 System uptime issues - investigate connection stability",
+    "\u26a0 Low trade frequency - consider tighter spreads or more symbols"
+  ]
+}

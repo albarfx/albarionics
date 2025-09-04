@@ -79,7 +79,6 @@ class BaseStrategy(ABC):
         self.trades_executed = 0
         self.total_pnl = Decimal("0")
         
-    @abstractmethod
     async def initialize(self) -> bool:
         """
         Initialize the strategy
@@ -87,7 +86,13 @@ class BaseStrategy(ABC):
         Returns:
             True if initialization successful, False otherwise
         """
-        pass
+        try:
+            self.logger.info(f"Initializing base strategy: {self.name}")
+            # Base strategy initialization - can be overridden by subclasses
+            return True
+        except Exception as e:
+            self.logger.error(f"Error initializing base strategy: {str(e)}")
+            return False
     
     @abstractmethod
     async def generate_signals(self, market_data: Dict[str, Any]) -> List[TradingSignalCreate]:
@@ -102,7 +107,6 @@ class BaseStrategy(ABC):
         """
         pass
     
-    @abstractmethod
     async def update_indicators(self, symbol: str, timeframe: str, data: pd.DataFrame) -> Dict[str, float]:
         """
         Update technical indicators for a symbol/timeframe
@@ -115,7 +119,13 @@ class BaseStrategy(ABC):
         Returns:
             Dictionary of calculated indicator values
         """
-        pass
+        try:
+            # Calculate common technical indicators
+            indicators = self._calculate_technical_indicators(data)
+            return indicators
+        except Exception as e:
+            self.logger.error(f"Error updating indicators for {symbol}_{timeframe}: {str(e)}")
+            return {}
     
     @abstractmethod
     async def validate_signal(self, signal: TradingSignalCreate) -> bool:

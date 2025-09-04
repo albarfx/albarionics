@@ -51,14 +51,18 @@ class StrategyExecutor:
     def __init__(self, db_session: AsyncSession):
         self.db = db_session
         self.trading_service = TradingService()
-        self.risk_service = RiskService()
-        self.market_data_service = MarketDataService()
+        self.risk_service = RiskService(db_session)
+        self.market_data_service = MarketDataService(db_session)
+        
+        # Initialize logger immediately
+        self.logger = logging.getLogger(f"{self.__class__.__name__}")
         
         # Strategy registry
         self.strategy_registry: Dict[str, Type[BaseStrategy]] = {
             'trend_following': TrendFollowingStrategy,
             'market_making': MarketMakingStrategy,
             'enhanced_mean_reversion': EnhancedMeanReversionStrategy,
+            'mean_reversion': EnhancedMeanReversionStrategy,  # Alias for compatibility
         }
         
         # Active strategies
@@ -82,7 +86,6 @@ class StrategyExecutor:
     async def initialize(self) -> bool:
         """Initialize the strategy executor"""
         try:
-            self.logger = logging.getLogger(f"{self.__class__.__name__}")
             self.logger.info("Initializing Strategy Executor")
             
             # Initialize services
@@ -100,21 +103,36 @@ class StrategyExecutor:
         try:
             strategy_type = strategy_config.strategy_type
             
+            self.logger.info(f"Attempting to register strategy: {strategy_config.name} ({strategy_type})")
+            
             if strategy_type not in self.strategy_registry:
                 raise StrategyException(f"Unknown strategy type: {strategy_type}")
             
             # Create strategy instance
             strategy_class = self.strategy_registry[strategy_type]
-            strategy_instance = strategy_class(strategy_config, self.db)
+            self.logger.info(f"Creating strategy instance of type: {strategy_class.__name__}")
+            
+            try:
+                strategy_instance = strategy_class(strategy_config, self.db)
+                self.logger.info(f"Strategy instance created successfully")
+            except Exception as e:
+                self.logger.error(f"Error creating strategy instance: {str(e)}")
+                raise StrategyException(f"Failed to create strategy instance: {str(e)}")
             
             # Initialize strategy
-            if not await strategy_instance.initialize():
-                raise StrategyException(f"Failed to initialize strategy: {strategy_config.name}")
+            self.logger.info(f"Initializing strategy: {strategy_config.name}")
+            try:
+                if not await strategy_instance.initialize():
+                    raise StrategyException(f"Strategy initialization returned False: {strategy_config.name}")
+                self.logger.info(f"Strategy initialized successfully: {strategy_config.name}")
+            except Exception as e:
+                self.logger.error(f"Error during strategy initialization: {str(e)}")
+                raise StrategyException(f"Failed to initialize strategy: {str(e)}")
             
             # Register strategy
             self.active_strategies[strategy_config.id] = strategy_instance
             
-            self.logger.info(f"Registered strategy: {strategy_config.name} ({strategy_type})")
+            self.logger.info(f"Successfully registered strategy: {strategy_config.name} ({strategy_type})")
             return True
             
         except Exception as e:

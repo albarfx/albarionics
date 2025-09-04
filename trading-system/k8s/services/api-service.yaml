@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: trading-api-service
+  namespace: trading-system-prod
+  labels:
+    app: trading-api
+    component: backend
+    environment: production
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+    service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+spec:
+  type: LoadBalancer
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 8000
+      protocol: TCP
+  selector:
+    app: trading-api
+    environment: production
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 3600
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trading-api-internal
+  namespace: trading-system-prod
+  labels:
+    app: trading-api
+    component: backend
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+      protocol: TCP
+  selector:
+    app: trading-api
+    environment: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trading-database-service
+  namespace: trading-system-prod
+  labels:
+    app: trading-database
+    component: database
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: 5432
+      protocol: TCP
+  selector:
+    app: trading-database
+    environment: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trading-redis-service
+  namespace: trading-system-prod
+  labels:
+    app: trading-redis
+    component: cache
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+      protocol: TCP
+    - name: redis-cluster
+      port: 16379
+      targetPort: 16379
+      protocol: TCP
+  selector:
+    app: trading-redis
+    environment: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trading-web-service
+  namespace: trading-system-prod
+  labels:
+    app: trading-web
+    component: frontend
+    environment: production
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
+  selector:
+    app: trading-web
+    environment: production

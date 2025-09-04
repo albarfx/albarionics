@@ -190,6 +190,11 @@ class ComponentHealth(BaseModel):
         }
 
 
+class MessageResponse(BaseResponse):
+    """Simple message response schema."""
+    pass
+
+
 class SystemHealthResponse(BaseResponse):
     """System health check response."""
     status: HealthStatus = Field(description="Overall system health status")

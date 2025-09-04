@@ -6,6 +6,7 @@ advanced trading strategies with ML integration.
 """
 
 import logging
+import time
 from typing import Dict, List, Optional, Any
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
@@ -66,12 +67,16 @@ async def create_advanced_strategy(
                 detail="Failed to create strategy"
             )
         
+        # Commit the transaction to ensure strategy is persisted
+        await db.commit()
+        
         # Register strategy with executor
         success = await executor.register_strategy(strategy)
         
         if not success:
             # Clean up database entry if registration failed
             await strategy_service.delete(db, strategy.id)
+            await db.commit()
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to register strategy with executor"
@@ -82,7 +87,8 @@ async def create_advanced_strategy(
         return DataResponse(
             success=True,
             data=StrategyResponse.from_orm(strategy),
-            message=f"Advanced strategy '{strategy.name}' created successfully"
+            message=f"Advanced strategy '{strategy.name}' created successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -114,14 +120,16 @@ async def get_advanced_strategies(
         if is_active is not None:
             filters['is_active'] = is_active
         
-        strategies, total = await strategy_service.get_multi(
+        strategies = await strategy_service.get_multi(
             db, skip=skip, limit=limit, filters=filters
         )
+        total = await strategy_service.count(db, filters=filters)
         
         return DataResponse(
             success=True,
             data=[StrategyResponse.from_orm(strategy) for strategy in strategies],
             message=f"Retrieved {len(strategies)} strategies",
+            timestamp=time.time(),
             metadata={"total": total, "skip": skip, "limit": limit}
         )
         
@@ -152,7 +160,8 @@ async def get_advanced_strategy(
         return DataResponse(
             success=True,
             data=StrategyResponse.from_orm(strategy),
-            message="Strategy retrieved successfully"
+            message="Strategy retrieved successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -191,7 +200,8 @@ async def update_advanced_strategy(
         return DataResponse(
             success=True,
             data=StrategyResponse.from_orm(strategy),
-            message="Strategy updated successfully"
+            message="Strategy updated successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -227,7 +237,8 @@ async def delete_advanced_strategy(
         
         return MessageResponse(
             success=True,
-            message="Strategy deleted successfully"
+            message="Strategy deleted successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -282,7 +293,8 @@ async def start_advanced_strategy(
         
         return MessageResponse(
             success=True,
-            message=f"Strategy '{strategy.name}' started successfully"
+            message=f"Strategy '{strategy.name}' started successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -325,7 +337,8 @@ async def stop_advanced_strategy(
         
         return MessageResponse(
             success=True,
-            message=f"Strategy '{strategy.name}' stopped successfully"
+            message=f"Strategy '{strategy.name}' stopped successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -357,7 +370,8 @@ async def get_advanced_strategy_status(
         return DataResponse(
             success=True,
             data=status_data,
-            message="Strategy status retrieved successfully"
+            message="Strategy status retrieved successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -386,7 +400,8 @@ async def start_strategy_executor(
         
         return MessageResponse(
             success=True,
-            message="Strategy executor started successfully"
+            message="Strategy executor started successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -415,7 +430,8 @@ async def stop_strategy_executor(
         
         return MessageResponse(
             success=True,
-            message="Strategy executor stopped successfully"
+            message="Strategy executor stopped successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -439,7 +455,8 @@ async def get_executor_status(
         return DataResponse(
             success=True,
             data=status_data,
-            message="Executor status retrieved successfully"
+            message="Executor status retrieved successfully",
+            timestamp=time.time()
         )
         
     except Exception as e:
@@ -467,7 +484,8 @@ async def update_executor_config(
         
         return MessageResponse(
             success=True,
-            message="Executor configuration updated successfully"
+            message="Executor configuration updated successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -491,7 +509,8 @@ async def get_available_strategy_types(
         return DataResponse(
             success=True,
             data=strategy_types,
-            message="Available strategy types retrieved successfully"
+            message="Available strategy types retrieved successfully",
+            timestamp=time.time()
         )
         
     except Exception as e:
@@ -518,7 +537,8 @@ async def emergency_stop_all_strategies(
         
         return MessageResponse(
             success=True,
-            message="Emergency stop executed successfully"
+            message="Emergency stop executed successfully",
+            timestamp=time.time()
         )
         
     except HTTPException:
@@ -547,6 +567,7 @@ async def get_strategy_signals(
             success=True,
             data=[],
             message="Strategy signals retrieved successfully",
+            timestamp=time.time(),
             metadata={"total": 0, "skip": skip, "limit": limit}
         )
         
@@ -564,7 +585,8 @@ async def advanced_strategies_health():
     try:
         return MessageResponse(
             success=True,
-            message="Advanced strategies module is healthy"
+            message="Advanced strategies module is healthy",
+            timestamp=time.time()
         )
         
     except Exception as e:

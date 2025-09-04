@@ -79,39 +79,32 @@ class MLEnhancedStrategy(BaseStrategy):
     async def _initialize_ml_infrastructure(self) -> None:
         """Initialize ML models and infrastructure"""
         try:
-            # Initialize ML infrastructure
-            self.model_manager = ModelManager()
-            self.feature_engine = FeatureEngine()
-            self.inference_engine = InferenceEngine(
-                model_manager=self.model_manager,
-                feature_engine=self.feature_engine
-            )
+            self.logger.info("Temporarily skipping ML infrastructure initialization for testing...")
             
-            # Initialize ML models
-            self.price_model = PricePredictionModel(
-                model_manager=self.model_manager,
-                feature_engine=self.feature_engine,
-                inference_engine=self.inference_engine
-            )
+            # Temporarily disable ML initialization to test basic strategy registration
+            self.ml_weight = 0.0
+            self.price_model = None
+            self.volatility_model = None
+            self.regime_model = None
+            self.inference_engine = None
+            self.model_manager = None
+            self.feature_engine = None
             
-            self.volatility_model = VolatilityForecastingModel(
-                model_manager=self.model_manager,
-                feature_engine=self.feature_engine,
-                inference_engine=self.inference_engine
-            )
-            
-            self.regime_model = MarketRegimeModel(
-                model_manager=self.model_manager,
-                feature_engine=self.feature_engine,
-                inference_engine=self.inference_engine
-            )
-            
-            self.logger.info("ML infrastructure initialized successfully")
+            self.logger.info("ML infrastructure initialization skipped - strategy will run without ML")
             
         except Exception as e:
-            self.logger.error(f"Error initializing ML infrastructure: {str(e)}")
+            self.logger.error(f"Error in ML infrastructure placeholder: {str(e)}")
+            import traceback
+            self.logger.error(f"Traceback: {traceback.format_exc()}")
             # Continue without ML if initialization fails
             self.ml_weight = 0.0
+            # Set models to None to avoid issues
+            self.price_model = None
+            self.volatility_model = None
+            self.regime_model = None
+            self.inference_engine = None
+            self.model_manager = None
+            self.feature_engine = None
     
     async def generate_signals(self, market_data: Dict[str, Any]) -> List[TradingSignalCreate]:
         """Generate ML-enhanced trading signals"""

@@ -978,3 +978,7 @@ class RiskManagementService(BaseService):
             self.db.rollback()
             self.logger.error(f"Error updating position risk: {str(e)}")
             raise
+
+
+# Alias for backward compatibility
+RiskService = RiskManagementService

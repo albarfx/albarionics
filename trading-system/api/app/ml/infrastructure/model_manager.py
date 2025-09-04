@@ -79,8 +79,14 @@ class ModelManager:
         
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         
-        # Load existing models
-        asyncio.create_task(self._load_existing_models())
+        # Flag to track if models have been loaded
+        self._models_loaded = False
+    
+    async def _ensure_models_loaded(self) -> None:
+        """Ensure models are loaded from disk"""
+        if not self._models_loaded:
+            await self._load_existing_models()
+            self._models_loaded = True
     
     async def _load_existing_models(self) -> None:
         """Load existing models from disk"""
@@ -302,6 +308,9 @@ class ModelManager:
             Predictions array
         """
         try:
+            # Ensure models are loaded
+            await self._ensure_models_loaded()
+            
             # Determine model to use
             if model_id is None:
                 if model_type not in self.active_models:

@@ -1,0 +1,117 @@
+{
+  "strategy_config": {
+    "strategy_name": "Conservative Market Making Test",
+    "strategy_type": "market_making",
+    "version": "1.0.0",
+    "description": "Conservative market making strategy for real trading test with tight risk controls",
+    "created_date": "2025-09-04",
+    "test_phase": "production_test"
+  },
+  "trading_parameters": {
+    "symbols": ["EURUSD"],
+    "timeframes": ["M1", "M5"],
+    "base_spread_bps": 2.0,
+    "max_spread_bps": 8.0,
+    "min_spread_bps": 0.8,
+    "inventory_limit": 2.0,
+    "skew_factor": 0.3,
+    "quote_size": 0.01,
+    "max_quote_age": 15,
+    "trading_hours": {
+      "start": "00:00",
+      "end": "23:59",
+      "timezone": "UTC",
+      "exclude_weekends": true,
+      "exclude_holidays": true
+    }
+  },
+  "risk_management": {
+    "max_daily_loss_pct": 2.0,
+    "max_daily_loss_amount": 100.0,
+    "max_position_size": 0.5,
+    "max_total_exposure": 1.0,
+    "leverage_limit": 50,
+    "var_limit_pct": 1.0,
+    "emergency_stop_conditions": {
+      "max_drawdown_pct": 3.0,
+      "consecutive_losses": 10,
+      "adverse_selection_threshold": 0.7
+    }
+  },
+  "ml_parameters": {
+    "enable_ml_predictions": true,
+    "prediction_models": [
+      "price_prediction",
+      "volatility_forecasting",
+      "market_regime"
+    ],
+    "ml_confidence_threshold": 0.6,
+    "regime_detection_enabled": true,
+    "volatility_adjustment_enabled": true,
+    "adverse_selection_protection": true
+  },
+  "monitoring": {
+    "enable_real_time_monitoring": true,
+    "log_level": "INFO",
+    "metrics_collection_interval": 5,
+    "performance_reporting_interval": 300,
+    "alert_thresholds": {
+      "inventory_warning_pct": 80,
+      "spread_widening_threshold": 5.0,
+      "connection_timeout": 30,
+      "quote_rejection_rate": 20
+    }
+  },
+  "test_phases": {
+    "phase_1": {
+      "name": "Micro Testing",
+      "duration_hours": 72,
+      "quote_size": 0.01,
+      "symbols": ["EURUSD"],
+      "max_daily_trades": 50,
+      "success_criteria": {
+        "uptime_pct": 95,
+        "quote_fill_rate": 70,
+        "max_drawdown_pct": 1.0
+      }
+    },
+    "phase_2": {
+      "name": "Mini Lot Testing",
+      "duration_hours": 168,
+      "quote_size": 0.1,
+      "symbols": ["EURUSD", "GBPUSD"],
+      "max_daily_trades": 100,
+      "success_criteria": {
+        "uptime_pct": 95,
+        "quote_fill_rate": 75,
+        "max_drawdown_pct": 1.5,
+        "daily_profit_target": 0.1
+      }
+    },
+    "phase_3": {
+      "name": "Full Conservative Testing",
+      "duration_hours": 336,
+      "quote_size": 0.2,
+      "symbols": ["EURUSD", "GBPUSD"],
+      "max_daily_trades": 200,
+      "success_criteria": {
+        "uptime_pct": 98,
+        "quote_fill_rate": 80,
+        "max_drawdown_pct": 2.0,
+        "daily_profit_target": 0.2,
+        "sharpe_ratio": 1.0
+      }
+    }
+  },
+  "account_settings": {
+    "recommended_balance": 5000,
+    "minimum_balance": 2000,
+    "currency": "USD",
+    "broker": "MT5",
+    "account_type": "demo_recommended",
+    "margin_requirements": {
+      "EURUSD": 100,
+      "GBPUSD": 100
+    }
+  }
+}

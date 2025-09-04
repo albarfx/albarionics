@@ -101,15 +101,23 @@ class InferenceEngine:
         
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         
-        # Start background processing
-        self._start_background_tasks()
+        # Background tasks will be started when needed
+        self._background_tasks_started = False
     
     def _start_background_tasks(self):
         """Start background processing tasks"""
-        asyncio.create_task(self._process_request_queue())
-        asyncio.create_task(self._batch_processor())
-        asyncio.create_task(self._cache_cleanup_task())
-        asyncio.create_task(self._metrics_update_task())
+        if not self._background_tasks_started:
+            try:
+                asyncio.create_task(self._process_request_queue())
+                asyncio.create_task(self._batch_processor())
+                asyncio.create_task(self._cache_cleanup_task())
+                asyncio.create_task(self._metrics_update_task())
+                self._background_tasks_started = True
+                self.logger.info("Background tasks started successfully")
+            except RuntimeError as e:
+                # No event loop running, tasks will be started later
+                self.logger.warning(f"Could not start background tasks: {str(e)}")
+                self._background_tasks_started = False
     
     async def predict_async(
         self,
@@ -134,6 +142,10 @@ class InferenceEngine:
         Returns:
             Prediction result
         """
+        # Ensure background tasks are started
+        if not self._background_tasks_started:
+            self._start_background_tasks()
+            
         try:
             request_id = f"pred_{int(time.time() * 1000000)}"
             

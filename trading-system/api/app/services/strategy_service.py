@@ -48,8 +48,8 @@ class StrategyService(BaseService[Strategy, StrategyCreate, StrategyUpdate]):
     strategy execution, signal generation, and performance tracking.
     """
 
-    def __init__(self, db: AsyncSession):
-        super().__init__(Strategy, db)
+    def __init__(self):
+        super().__init__(Strategy)
 
     async def create_strategy(self, strategy_data: StrategyCreate) -> StrategyResponse:
         """
