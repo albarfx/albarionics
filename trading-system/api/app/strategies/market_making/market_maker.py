@@ -2,91 +2,84 @@
 Market Making Strategy
 
 This module implements a sophisticated market making strategy that provides
-liquidity by placing bid and ask orders around the current market price.
+liquidity by placing bid and ask orders, using ML predictions for optimal
+spread calculation and inventory management.
 """
 
 import logging
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Dict, List, Optional, Any, Tuple
-import numpy as np
 import pandas as pd
-from sqlalchemy.ext.asyncio import AsyncSession
+import numpy as np
 
-from app.strategies.base.strategy_base import BaseStrategy
-from app.strategies.base.signal_generator import SignalGenerator
-from app.models.strategy import Strategy, SignalType
+from app.strategies.base.ml_enhanced_strategy import MLEnhancedStrategy
+from app.models.strategy import SignalType, SignalStrength
 from app.schemas.strategy import TradingSignalCreate
-from app.core.exceptions import StrategyException
 
 logger = logging.getLogger(__name__)
 
 
-class MarketMakingStrategy(BaseStrategy):
+class MarketMakingStrategy(MLEnhancedStrategy):
     """
     Market Making Strategy Implementation
     
-    This strategy provides liquidity by placing buy and sell orders around
-    the current market price, profiting from the bid-ask spread.
+    This strategy provides liquidity by continuously quoting bid and ask prices,
+    using ML predictions to optimize spreads and manage inventory risk.
+    
+    Features:
+    - Dynamic spread calculation based on volatility and ML predictions
+    - Inventory risk management with position limits
+    - Adverse selection protection using ML regime detection
+    - Optimal quote placement using order flow prediction
     """
     
-    def __init__(self, strategy_config: Strategy, db_session: AsyncSession):
+    def __init__(self, strategy_config, db_session):
         super().__init__(strategy_config, db_session)
         
         # Market making specific parameters
-        self.spread_multiplier = self.parameters.get('spread_multiplier', 1.5)
-        self.max_inventory_pct = self.parameters.get('max_inventory_pct', 0.1)  # 10% of balance
-        self.quote_size = self.parameters.get('quote_size', 0.01)  # Default lot size
-        self.min_spread_pips = self.parameters.get('min_spread_pips', 2)
-        self.max_spread_pips = self.parameters.get('max_spread_pips', 10)
-        self.inventory_skew_factor = self.parameters.get('inventory_skew_factor', 0.5)
-        self.volatility_adjustment = self.parameters.get('volatility_adjustment', True)
-        
-        # Initialize signal generator
-        self.signal_generator = SignalGenerator(str(self.config.id), "market_making")
+        self.base_spread_bps = self.parameters.get('base_spread_bps', 2.0)  # Base spread in basis points
+        self.max_spread_bps = self.parameters.get('max_spread_bps', 10.0)  # Maximum spread
+        self.min_spread_bps = self.parameters.get('min_spread_bps', 0.5)   # Minimum spread
+        self.inventory_limit = self.parameters.get('inventory_limit', 10.0)  # Max inventory in lots
+        self.skew_factor = self.parameters.get('skew_factor', 0.5)  # Inventory skew adjustment
+        self.quote_size = self.parameters.get('quote_size', 1.0)    # Standard quote size
+        self.max_quote_age = self.parameters.get('max_quote_age', 30)  # Max quote age in seconds
         
         # Market making state
-        self.current_inventory = {}  # Track inventory per symbol
-        self.active_quotes = {}      # Track active bid/ask quotes
-        self.spread_history = {}     # Track spread history for analysis
+        self.current_inventory = {}
+        self.last_quotes = {}
+        self.quote_timestamps = {}
+        self.adverse_selection_score = {}
         
     async def initialize(self) -> bool:
-        """Initialize the market making strategy"""
+        """Initialize market making strategy"""
         try:
-            self.logger.info(f"Initializing market making strategy: {self.name}")
+            if not await super().initialize():
+                return False
             
-            # Initialize inventory tracking for all symbols
+            # Initialize market making state
             for symbol in self.symbols:
-                self.current_inventory[symbol] = {
-                    'position': Decimal('0'),
-                    'avg_price': Decimal('0'),
-                    'unrealized_pnl': Decimal('0')
-                }
-                self.active_quotes[symbol] = {
-                    'bid_price': None,
-                    'ask_price': None,
-                    'bid_size': None,
-                    'ask_size': None,
-                    'last_update': None
-                }
-                self.spread_history[symbol] = []
+                self.current_inventory[symbol] = 0.0
+                self.last_quotes[symbol] = {'bid': 0.0, 'ask': 0.0}
+                self.quote_timestamps[symbol] = datetime.min
+                self.adverse_selection_score[symbol] = 0.0
             
-            # Validate parameters
-            if self.spread_multiplier <= 0:
-                raise StrategyException("Spread multiplier must be positive")
-            
-            if not (0 < self.max_inventory_pct <= 1):
-                raise StrategyException("Max inventory percentage must be between 0 and 1")
-            
-            self.logger.info("Market making strategy initialized successfully")
+            self.logger.info(f"Market Making Strategy initialized for {len(self.symbols)} symbols")
             return True
             
         except Exception as e:
-            self.logger.error(f"Failed to initialize market making strategy: {str(e)}")
+            self.logger.error(f"Error initializing market making strategy: {str(e)}")
             return False
     
+    async def _get_technical_signal(self, indicators: Dict[str, float]) -> Optional[Tuple[SignalType, float]]:
+        """Get technical signal for market making (always neutral for pure MM)"""
+        # Market making doesn't rely on directional signals
+        # Instead, we focus on spread optimization and inventory management
+        return None
+    
     async def generate_signals(self, market_data: Dict[str, Any]) -> List[TradingSignalCreate]:
-        """Generate market making signals (bid and ask quotes)"""
+        """Generate market making signals (bid/ask quotes)"""
         signals = []
         
         try:
@@ -94,28 +87,24 @@ class MarketMakingStrategy(BaseStrategy):
                 for timeframe in self.timeframes:
                     key = f"{symbol}_{timeframe}"
                     
-                    if key not in market_data:
+                    if key not in market_data or key not in self.state.indicators:
                         continue
                     
                     data = market_data[key]
+                    indicators = self.state.indicators[key]
+                    
                     if not isinstance(data, pd.DataFrame) or data.empty:
                         continue
                     
-                    # Get current market conditions
-                    indicators = self.state.indicators.get(key, {})
-                    if not indicators:
-                        continue
+                    # Generate ML predictions
+                    ml_predictions = await self._generate_ml_predictions(symbol, timeframe, data)
                     
-                    # Generate bid and ask signals
-                    bid_signal, ask_signal = await self._generate_market_making_quotes(
-                        symbol, indicators, timeframe
+                    # Generate market making quotes
+                    mm_signals = await self._generate_market_making_quotes(
+                        symbol, timeframe, data, indicators, ml_predictions
                     )
                     
-                    if bid_signal:
-                        signals.append(bid_signal)
-                    
-                    if ask_signal:
-                        signals.append(ask_signal)
+                    signals.extend(mm_signals)
             
             return signals
             
@@ -123,491 +112,367 @@ class MarketMakingStrategy(BaseStrategy):
             self.logger.error(f"Error generating market making signals: {str(e)}")
             return []
     
-    async def update_indicators(self, symbol: str, timeframe: str, data: pd.DataFrame) -> Dict[str, float]:
-        """Update technical indicators for market making"""
-        try:
-            # Calculate base technical indicators
-            indicators = self._calculate_technical_indicators(data)
-            
-            # Add market making specific indicators
-            market_making_indicators = await self._calculate_market_making_indicators(
-                symbol, data, indicators
-            )
-            indicators.update(market_making_indicators)
-            
-            return indicators
-            
-        except Exception as e:
-            self.logger.error(f"Error updating indicators for {symbol}_{timeframe}: {str(e)}")
-            return {}
-    
-    async def validate_signal(self, signal: TradingSignalCreate) -> bool:
-        """Validate market making signal"""
-        try:
-            # Check inventory limits
-            if not await self._check_inventory_limits(signal.symbol, signal.signal_type):
-                return False
-            
-            # Check spread requirements
-            if not await self._validate_spread_requirements(signal):
-                return False
-            
-            # Check market conditions
-            if not await self._validate_market_conditions(signal):
-                return False
-            
-            return True
-            
-        except Exception as e:
-            self.logger.error(f"Error validating signal: {str(e)}")
-            return False
-    
     async def _generate_market_making_quotes(
-        self, 
-        symbol: str, 
-        indicators: Dict[str, float], 
-        timeframe: str
-    ) -> Tuple[Optional[TradingSignalCreate], Optional[TradingSignalCreate]]:
+        self,
+        symbol: str,
+        timeframe: str,
+        data: pd.DataFrame,
+        indicators: Dict[str, float],
+        ml_predictions: Dict[str, float]
+    ) -> List[TradingSignalCreate]:
         """Generate bid and ask quotes for market making"""
+        quotes = []
+        
         try:
-            current_price = indicators.get('current_price', 0)
-            if current_price <= 0:
-                return None, None
+            current_price = indicators.get('current_price', data['close'].iloc[-1])
+            
+            # Check if we need to update quotes
+            if not self._should_update_quotes(symbol, current_price):
+                return quotes
             
             # Calculate optimal spread
-            optimal_spread = await self._calculate_optimal_spread(symbol, indicators)
+            optimal_spread = self._calculate_optimal_spread(symbol, indicators, ml_predictions)
             
             # Calculate inventory skew
-            inventory_skew = await self._calculate_inventory_skew(symbol)
+            inventory_skew = self._calculate_inventory_skew(symbol, ml_predictions)
             
             # Calculate bid and ask prices
-            half_spread = optimal_spread / 2
-            bid_price = current_price - half_spread + inventory_skew
-            ask_price = current_price + half_spread + inventory_skew
-            
-            # Calculate quote sizes
-            bid_size, ask_size = await self._calculate_quote_sizes(symbol, indicators)
+            bid_price, ask_price = self._calculate_quote_prices(
+                current_price, optimal_spread, inventory_skew
+            )
             
             # Generate bid signal
-            bid_signal = None
-            if bid_size > 0:
-                bid_confidence = await self._calculate_quote_confidence(
-                    symbol, SignalType.BUY, indicators
-                )
-                
-                bid_signal = self.signal_generator.generate_buy_signal(
+            if self._should_place_bid(symbol, bid_price, ml_predictions):
+                bid_signal = await self._create_market_making_signal(
                     symbol=symbol,
-                    current_price=float(bid_price),
-                    indicators=indicators,
+                    signal_type=SignalType.BUY,
+                    price=bid_price,
                     timeframe=timeframe,
-                    confidence=bid_confidence,
-                    stop_loss_pct=None,  # Market making doesn't use traditional stops
-                    take_profit_pct=None
+                    indicators=indicators,
+                    ml_predictions=ml_predictions,
+                    quote_type='BID'
                 )
+                quotes.append(bid_signal)
             
             # Generate ask signal
-            ask_signal = None
-            if ask_size > 0:
-                ask_confidence = await self._calculate_quote_confidence(
-                    symbol, SignalType.SELL, indicators
-                )
-                
-                ask_signal = self.signal_generator.generate_sell_signal(
+            if self._should_place_ask(symbol, ask_price, ml_predictions):
+                ask_signal = await self._create_market_making_signal(
                     symbol=symbol,
-                    current_price=float(ask_price),
-                    indicators=indicators,
+                    signal_type=SignalType.SELL,
+                    price=ask_price,
                     timeframe=timeframe,
-                    confidence=ask_confidence,
-                    stop_loss_pct=None,
-                    take_profit_pct=None
+                    indicators=indicators,
+                    ml_predictions=ml_predictions,
+                    quote_type='ASK'
                 )
+                quotes.append(ask_signal)
             
-            # Update active quotes tracking
-            self.active_quotes[symbol].update({
-                'bid_price': bid_price,
-                'ask_price': ask_price,
-                'bid_size': bid_size,
-                'ask_size': ask_size,
-                'last_update': datetime.utcnow()
-            })
+            # Update quote tracking
+            self.last_quotes[symbol] = {'bid': bid_price, 'ask': ask_price}
+            self.quote_timestamps[symbol] = datetime.utcnow()
             
-            return bid_signal, ask_signal
+            return quotes
             
         except Exception as e:
             self.logger.error(f"Error generating market making quotes for {symbol}: {str(e)}")
-            return None, None
+            return []
     
-    async def _calculate_optimal_spread(self, symbol: str, indicators: Dict[str, float]) -> float:
+    def _calculate_optimal_spread(
+        self,
+        symbol: str,
+        indicators: Dict[str, float],
+        ml_predictions: Dict[str, float]
+    ) -> float:
         """Calculate optimal bid-ask spread"""
         try:
-            # Base spread from ATR (volatility-based)
-            atr = indicators.get('atr', 0)
-            current_price = indicators.get('current_price', 0)
+            # Base spread
+            base_spread = self.base_spread_bps / 10000  # Convert bps to decimal
             
-            if current_price <= 0:
-                return self.min_spread_pips * 0.0001  # Default spread
+            # Volatility adjustment
+            volatility = ml_predictions.get('ml_current_volatility', indicators.get('atr', 0.01))
+            vol_adjustment = min(volatility * 5, 0.01)  # Cap volatility impact
             
-            # Calculate volatility-based spread
-            volatility_spread = (atr / current_price) * self.spread_multiplier
+            # Market regime adjustment
+            regime_confidence = ml_predictions.get('ml_regime_confidence', 0.6)
+            volatility_level = ml_predictions.get('ml_volatility_level', 0.5)
             
-            # Convert to pips and apply limits
-            spread_pips = max(self.min_spread_pips, min(self.max_spread_pips, volatility_spread * 10000))
-            spread = spread_pips * 0.0001
+            # Widen spread in uncertain or volatile conditions
+            regime_adjustment = 1.0
+            if volatility_level > 0.7:  # High volatility
+                regime_adjustment = 1.5
+            elif regime_confidence < 0.5:  # Uncertain regime
+                regime_adjustment = 1.3
             
-            # Adjust for market conditions
-            if self.volatility_adjustment:
-                # Increase spread during high volatility
-                rsi = indicators.get('rsi', 50)
-                if rsi > 70 or rsi < 30:  # High volatility conditions
-                    spread *= 1.5
-                
-                # Adjust for MACD divergence
-                macd_histogram = indicators.get('macd_histogram', 0)
-                if abs(macd_histogram) > 0.001:  # Strong momentum
-                    spread *= 1.2
+            # Adverse selection adjustment
+            adverse_score = self.adverse_selection_score.get(symbol, 0.0)
+            adverse_adjustment = 1.0 + (adverse_score * 0.5)
             
-            # Store spread history for analysis
-            self.spread_history[symbol].append({
-                'timestamp': datetime.utcnow(),
-                'spread': spread,
-                'volatility': atr / current_price if current_price > 0 else 0
-            })
+            # Calculate final spread
+            optimal_spread = base_spread + vol_adjustment
+            optimal_spread *= regime_adjustment * adverse_adjustment
             
-            # Keep only recent history (last 100 entries)
-            if len(self.spread_history[symbol]) > 100:
-                self.spread_history[symbol] = self.spread_history[symbol][-100:]
+            # Apply limits
+            max_spread = self.max_spread_bps / 10000
+            min_spread = self.min_spread_bps / 10000
+            optimal_spread = max(min_spread, min(optimal_spread, max_spread))
             
-            return spread
+            return optimal_spread
             
         except Exception as e:
             self.logger.error(f"Error calculating optimal spread: {str(e)}")
-            return self.min_spread_pips * 0.0001
+            return self.base_spread_bps / 10000
     
-    async def _calculate_inventory_skew(self, symbol: str) -> float:
-        """Calculate inventory skew to manage position risk"""
+    def _calculate_inventory_skew(self, symbol: str, ml_predictions: Dict[str, float]) -> float:
+        """Calculate inventory-based price skew"""
         try:
-            inventory = self.current_inventory.get(symbol, {})
-            position = float(inventory.get('position', 0))
+            current_inventory = self.current_inventory.get(symbol, 0.0)
             
-            if position == 0:
+            if abs(current_inventory) < 0.1:  # No significant inventory
                 return 0.0
             
-            # Calculate skew based on inventory level
-            # Positive position (long) -> skew quotes lower to encourage selling
-            # Negative position (short) -> skew quotes higher to encourage buying
-            max_inventory = float(await self._get_account_balance()) * self.max_inventory_pct
+            # Base skew proportional to inventory
+            inventory_ratio = current_inventory / self.inventory_limit
+            base_skew = inventory_ratio * self.skew_factor
             
-            if max_inventory <= 0:
-                return 0.0
+            # ML-enhanced skew adjustment
+            ml_direction = ml_predictions.get('ml_price_direction', 0)
+            ml_confidence = ml_predictions.get('ml_price_confidence', 0)
             
-            inventory_ratio = position / max_inventory
-            skew = -inventory_ratio * self.inventory_skew_factor * 0.0001  # Convert to price units
+            # If ML predicts price movement against our inventory, increase skew
+            if (current_inventory > 0 and ml_direction < 0) or (current_inventory < 0 and ml_direction > 0):
+                base_skew *= (1 + ml_confidence * 0.5)
             
-            return skew
+            return base_skew
             
         except Exception as e:
             self.logger.error(f"Error calculating inventory skew: {str(e)}")
             return 0.0
     
-    async def _calculate_quote_sizes(self, symbol: str, indicators: Dict[str, float]) -> Tuple[float, float]:
-        """Calculate bid and ask quote sizes"""
+    def _calculate_quote_prices(self, mid_price: float, spread: float, skew: float) -> Tuple[float, float]:
+        """Calculate bid and ask prices with inventory skew"""
         try:
-            base_size = self.quote_size
+            half_spread = spread / 2
             
-            # Adjust size based on volatility
-            atr = indicators.get('atr', 0)
-            current_price = indicators.get('current_price', 0)
+            # Apply inventory skew to mid price
+            skewed_mid = mid_price * (1 + skew)
             
-            if current_price > 0 and atr > 0:
-                volatility_pct = (atr / current_price) * 100
-                
-                # Reduce size during high volatility
-                if volatility_pct > 2.0:
-                    size_multiplier = 0.5
-                elif volatility_pct > 1.0:
-                    size_multiplier = 0.75
-                else:
-                    size_multiplier = 1.0
-                
-                base_size *= size_multiplier
+            bid_price = skewed_mid - (mid_price * half_spread)
+            ask_price = skewed_mid + (mid_price * half_spread)
             
-            # Adjust based on inventory
-            inventory = self.current_inventory.get(symbol, {})
-            position = float(inventory.get('position', 0))
-            
-            # Reduce bid size if long, reduce ask size if short
-            bid_size = base_size
-            ask_size = base_size
-            
-            if position > 0:  # Long position
-                bid_size *= 0.5  # Reduce buying
-                ask_size *= 1.5  # Increase selling
-            elif position < 0:  # Short position
-                bid_size *= 1.5  # Increase buying
-                ask_size *= 0.5  # Reduce selling
-            
-            return max(0.01, bid_size), max(0.01, ask_size)
+            return bid_price, ask_price
             
         except Exception as e:
-            self.logger.error(f"Error calculating quote sizes: {str(e)}")
-            return self.quote_size, self.quote_size
+            self.logger.error(f"Error calculating quote prices: {str(e)}")
+            return mid_price * 0.999, mid_price * 1.001
     
-    async def _calculate_quote_confidence(
-        self, 
-        symbol: str, 
-        signal_type: SignalType, 
-        indicators: Dict[str, float]
-    ) -> float:
-        """Calculate confidence for market making quotes"""
+    def _should_update_quotes(self, symbol: str, current_price: float) -> bool:
+        """Check if quotes should be updated"""
         try:
-            confidence_factors = []
+            # Check quote age
+            last_quote_time = self.quote_timestamps.get(symbol, datetime.min)
+            age_seconds = (datetime.utcnow() - last_quote_time).total_seconds()
             
-            # Base confidence for market making is moderate
-            base_confidence = 0.6
-            confidence_factors.append(base_confidence)
+            if age_seconds > self.max_quote_age:
+                return True
             
-            # Volatility factor - prefer stable markets
-            atr = indicators.get('atr', 0)
-            current_price = indicators.get('current_price', 0)
+            # Check price movement
+            last_quotes = self.last_quotes.get(symbol, {'bid': 0, 'ask': 0})
+            last_mid = (last_quotes['bid'] + last_quotes['ask']) / 2
             
-            if current_price > 0 and atr > 0:
-                volatility_pct = (atr / current_price) * 100
-                if volatility_pct < 1.0:  # Low volatility
-                    volatility_factor = 0.8
-                elif volatility_pct < 2.0:  # Medium volatility
-                    volatility_factor = 0.6
-                else:  # High volatility
-                    volatility_factor = 0.4
-                confidence_factors.append(volatility_factor)
+            if last_mid > 0:
+                price_change = abs(current_price - last_mid) / last_mid
+                if price_change > 0.001:  # 0.1% price change
+                    return True
             
-            # Spread factor - higher confidence for wider spreads
-            active_quote = self.active_quotes.get(symbol, {})
-            bid_price = active_quote.get('bid_price', 0)
-            ask_price = active_quote.get('ask_price', 0)
-            
-            if bid_price and ask_price and current_price > 0:
-                spread_pct = ((ask_price - bid_price) / current_price) * 100
-                if spread_pct > 0.05:  # Wide spread
-                    spread_factor = 0.8
-                elif spread_pct > 0.02:  # Medium spread
-                    spread_factor = 0.6
-                else:  # Narrow spread
-                    spread_factor = 0.4
-                confidence_factors.append(spread_factor)
-            
-            # Inventory factor - adjust confidence based on position
-            inventory = self.current_inventory.get(symbol, {})
-            position = float(inventory.get('position', 0))
-            
-            if signal_type == SignalType.BUY and position < 0:  # Buying to cover short
-                inventory_factor = 0.8
-            elif signal_type == SignalType.SELL and position > 0:  # Selling long position
-                inventory_factor = 0.8
-            else:
-                inventory_factor = 0.6
-            confidence_factors.append(inventory_factor)
-            
-            # Calculate final confidence
-            final_confidence = sum(confidence_factors) / len(confidence_factors)
-            return min(1.0, max(0.1, final_confidence))
-            
-        except Exception as e:
-            self.logger.error(f"Error calculating quote confidence: {str(e)}")
-            return 0.5
-    
-    async def _calculate_market_making_indicators(
-        self, 
-        symbol: str, 
-        data: pd.DataFrame, 
-        base_indicators: Dict[str, float]
-    ) -> Dict[str, float]:
-        """Calculate market making specific indicators"""
-        try:
-            mm_indicators = {}
-            
-            # Calculate bid-ask spread estimate
-            high_low_spread = data['high'] - data['low']
-            avg_spread = high_low_spread.rolling(20).mean().iloc[-1]
-            mm_indicators['estimated_spread'] = avg_spread
-            
-            # Calculate volume-weighted average price (VWAP)
-            if 'volume' in data.columns:
-                vwap = (data['close'] * data['volume']).rolling(20).sum() / data['volume'].rolling(20).sum()
-                mm_indicators['vwap'] = vwap.iloc[-1]
-            
-            # Calculate price momentum
-            price_change_5 = data['close'].pct_change(5).iloc[-1]
-            mm_indicators['momentum_5'] = price_change_5
-            
-            # Calculate volatility regime
-            returns = data['close'].pct_change()
-            volatility = returns.rolling(20).std().iloc[-1]
-            avg_volatility = returns.rolling(100).std().iloc[-1] if len(data) >= 100 else volatility
-            
-            if avg_volatility > 0:
-                volatility_regime = volatility / avg_volatility
-                mm_indicators['volatility_regime'] = volatility_regime
-            
-            # Calculate inventory metrics
-            inventory = self.current_inventory.get(symbol, {})
-            mm_indicators['current_position'] = float(inventory.get('position', 0))
-            mm_indicators['unrealized_pnl'] = float(inventory.get('unrealized_pnl', 0))
-            
-            return mm_indicators
-            
-        except Exception as e:
-            self.logger.error(f"Error calculating market making indicators: {str(e)}")
-            return {}
-    
-    async def _check_inventory_limits(self, symbol: str, signal_type: SignalType) -> bool:
-        """Check if trade would exceed inventory limits"""
-        try:
-            inventory = self.current_inventory.get(symbol, {})
-            current_position = float(inventory.get('position', 0))
-            
-            account_balance = await self._get_account_balance()
-            max_inventory = float(account_balance) * self.max_inventory_pct
-            
-            # Check if adding position would exceed limits
-            position_change = self.quote_size if signal_type == SignalType.BUY else -self.quote_size
-            new_position = abs(current_position + position_change)
-            
-            return new_position <= max_inventory
-            
-        except Exception as e:
-            self.logger.error(f"Error checking inventory limits: {str(e)}")
             return False
-    
-    async def _validate_spread_requirements(self, signal: TradingSignalCreate) -> bool:
-        """Validate that spread requirements are met"""
-        try:
-            # Check minimum spread requirement
-            active_quote = self.active_quotes.get(signal.symbol, {})
-            bid_price = active_quote.get('bid_price', 0)
-            ask_price = active_quote.get('ask_price', 0)
-            
-            if bid_price and ask_price:
-                spread = ask_price - bid_price
-                min_spread = self.min_spread_pips * 0.0001
-                
-                return spread >= min_spread
-            
-            return True  # No active quotes to compare
             
         except Exception as e:
-            self.logger.error(f"Error validating spread requirements: {str(e)}")
-            return False
+            self.logger.error(f"Error checking quote update condition: {str(e)}")
+            return True
     
-    async def _validate_market_conditions(self, signal: TradingSignalCreate) -> bool:
-        """Validate market conditions for market making"""
+    def _should_place_bid(self, symbol: str, bid_price: float, ml_predictions: Dict[str, float]) -> bool:
+        """Check if bid should be placed"""
         try:
-            # Avoid market making during high volatility events
-            indicators = signal.indicators or {}
+            # Check inventory limits
+            current_inventory = self.current_inventory.get(symbol, 0.0)
+            if current_inventory >= self.inventory_limit:
+                return False  # Already at max long position
             
-            # Check volatility
-            atr = indicators.get('atr', 0)
-            current_price = indicators.get('current_price', 0)
+            # Check ML predictions for adverse selection
+            ml_direction = ml_predictions.get('ml_price_direction', 0)
+            ml_confidence = ml_predictions.get('ml_price_confidence', 0)
             
-            if current_price > 0 and atr > 0:
-                volatility_pct = (atr / current_price) * 100
-                if volatility_pct > 5.0:  # Very high volatility
-                    return False
-            
-            # Check for extreme RSI conditions
-            rsi = indicators.get('rsi', 50)
-            if rsi > 80 or rsi < 20:  # Extreme conditions
+            # Reduce bid probability if ML strongly predicts downward movement
+            if ml_direction < 0 and ml_confidence > 0.8:
                 return False
             
             return True
             
         except Exception as e:
-            self.logger.error(f"Error validating market conditions: {str(e)}")
+            self.logger.error(f"Error checking bid placement: {str(e)}")
+            return True
+    
+    def _should_place_ask(self, symbol: str, ask_price: float, ml_predictions: Dict[str, float]) -> bool:
+        """Check if ask should be placed"""
+        try:
+            # Check inventory limits
+            current_inventory = self.current_inventory.get(symbol, 0.0)
+            if current_inventory <= -self.inventory_limit:
+                return False  # Already at max short position
+            
+            # Check ML predictions for adverse selection
+            ml_direction = ml_predictions.get('ml_price_direction', 0)
+            ml_confidence = ml_predictions.get('ml_price_confidence', 0)
+            
+            # Reduce ask probability if ML strongly predicts upward movement
+            if ml_direction > 0 and ml_confidence > 0.8:
+                return False
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error checking ask placement: {str(e)}")
+            return True
+    
+    async def _create_market_making_signal(
+        self,
+        symbol: str,
+        signal_type: SignalType,
+        price: float,
+        timeframe: str,
+        indicators: Dict[str, float],
+        ml_predictions: Dict[str, float],
+        quote_type: str
+    ) -> TradingSignalCreate:
+        """Create market making signal"""
+        try:
+            # Market making signals have high confidence as they're providing liquidity
+            confidence = 0.8
+            
+            # Adjust confidence based on ML predictions and market conditions
+            regime_confidence = ml_predictions.get('ml_regime_confidence', 0.6)
+            volatility_level = ml_predictions.get('ml_volatility_level', 0.5)
+            
+            # Reduce confidence in uncertain conditions
+            if regime_confidence < 0.5 or volatility_level > 0.8:
+                confidence *= 0.7
+            
+            # Calculate position size based on quote size and inventory
+            current_inventory = self.current_inventory.get(symbol, 0.0)
+            inventory_factor = max(0.1, 1.0 - abs(current_inventory) / self.inventory_limit)
+            position_size = self.quote_size * inventory_factor
+            
+            # Market making doesn't use traditional stop loss/take profit
+            # Instead, we rely on inventory management and quote updates
+            
+            # Combine all indicators
+            enhanced_indicators = {
+                **indicators,
+                **ml_predictions,
+                'quote_type': quote_type,
+                'inventory_level': current_inventory,
+                'inventory_factor': inventory_factor,
+                'quote_price': price
+            }
+            
+            return self._create_signal(
+                symbol=symbol,
+                signal_type=signal_type,
+                current_price=price,  # Use quote price as current price
+                confidence=confidence,
+                timeframe=timeframe,
+                indicators=enhanced_indicators,
+                target_price=None,  # Market making doesn't use target prices
+                stop_loss_price=None  # Market making uses inventory limits instead
+            )
+            
+        except Exception as e:
+            self.logger.error(f"Error creating market making signal: {str(e)}")
+            return None
+    
+    async def validate_signal(self, signal: TradingSignalCreate) -> bool:
+        """Validate market making signal"""
+        try:
+            # Base validation
+            if not await super().validate_signal(signal):
+                return False
+            
+            # Market making specific validation
+            current_inventory = self.current_inventory.get(signal.symbol, 0.0)
+            
+            # Check inventory limits
+            if signal.signal_type == SignalType.BUY and current_inventory >= self.inventory_limit:
+                return False
+            
+            if signal.signal_type == SignalType.SELL and current_inventory <= -self.inventory_limit:
+                return False
+            
+            # Check quote freshness
+            last_quote_time = self.quote_timestamps.get(signal.symbol, datetime.min)
+            age_seconds = (datetime.utcnow() - last_quote_time).total_seconds()
+            
+            if age_seconds > self.max_quote_age * 2:  # Allow some buffer
+                return False
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error validating market making signal: {str(e)}")
             return False
     
-    async def update_inventory(self, symbol: str, trade_size: float, trade_price: float) -> None:
-        """Update inventory tracking after trade execution"""
+    def update_inventory(self, symbol: str, trade_volume: float, trade_side: str) -> None:
+        """Update inventory after trade execution"""
         try:
             if symbol not in self.current_inventory:
-                self.current_inventory[symbol] = {
-                    'position': Decimal('0'),
-                    'avg_price': Decimal('0'),
-                    'unrealized_pnl': Decimal('0')
-                }
+                self.current_inventory[symbol] = 0.0
             
-            inventory = self.current_inventory[symbol]
-            current_position = float(inventory['position'])
-            current_avg_price = float(inventory['avg_price'])
-            
-            # Update position
-            new_position = current_position + trade_size
-            
-            # Update average price
-            if new_position != 0:
-                total_cost = (current_position * current_avg_price) + (trade_size * trade_price)
-                new_avg_price = total_cost / new_position
+            # Update inventory based on trade
+            if trade_side.upper() == 'BUY':
+                self.current_inventory[symbol] += trade_volume
             else:
-                new_avg_price = 0
+                self.current_inventory[symbol] -= trade_volume
             
-            # Update inventory
-            inventory['position'] = Decimal(str(new_position))
-            inventory['avg_price'] = Decimal(str(new_avg_price))
-            
-            self.logger.info(f"Updated inventory for {symbol}: position={new_position}, avg_price={new_avg_price}")
+            self.logger.info(f"Updated inventory for {symbol}: {self.current_inventory[symbol]}")
             
         except Exception as e:
             self.logger.error(f"Error updating inventory: {str(e)}")
     
-    async def get_strategy_metrics(self) -> Dict[str, Any]:
-        """Get market making specific metrics"""
+    def update_adverse_selection_score(self, symbol: str, was_adverse: bool) -> None:
+        """Update adverse selection score based on trade outcomes"""
         try:
-            base_metrics = await self.get_strategy_status()
+            if symbol not in self.adverse_selection_score:
+                self.adverse_selection_score[symbol] = 0.0
+            
+            # Exponential moving average of adverse selection
+            alpha = 0.1
+            current_score = self.adverse_selection_score[symbol]
+            new_observation = 1.0 if was_adverse else 0.0
+            
+            self.adverse_selection_score[symbol] = alpha * new_observation + (1 - alpha) * current_score
+            
+        except Exception as e:
+            self.logger.error(f"Error updating adverse selection score: {str(e)}")
+    
+    async def get_strategy_status(self) -> Dict[str, Any]:
+        """Get market making strategy status"""
+        try:
+            base_status = await super().get_strategy_status()
             
             # Add market making specific metrics
-            mm_metrics = {
-                'total_inventory_value': sum(
-                    float(inv['position']) * float(inv['avg_price']) 
-                    for inv in self.current_inventory.values()
-                ),
-                'total_unrealized_pnl': sum(
-                    float(inv['unrealized_pnl']) 
-                    for inv in self.current_inventory.values()
-                ),
-                'active_quotes_count': len([
-                    q for q in self.active_quotes.values() 
-                    if q['bid_price'] and q['ask_price']
-                ]),
-                'avg_spread_pips': self._calculate_average_spread(),
-                'inventory_by_symbol': {
-                    symbol: {
-                        'position': float(inv['position']),
-                        'avg_price': float(inv['avg_price']),
-                        'unrealized_pnl': float(inv['unrealized_pnl'])
-                    }
+            mm_status = {
+                'current_inventory': self.current_inventory,
+                'last_quotes': self.last_quotes,
+                'adverse_selection_scores': self.adverse_selection_score,
+                'total_inventory_exposure': sum(abs(inv) for inv in self.current_inventory.values()),
+                'inventory_utilization': {
+                    symbol: abs(inv) / self.inventory_limit 
                     for symbol, inv in self.current_inventory.items()
                 }
             }
             
-            base_metrics.update(mm_metrics)
-            return base_metrics
+            base_status.update(mm_status)
+            return base_status
             
         except Exception as e:
-            self.logger.error(f"Error getting strategy metrics: {str(e)}")
-            return await self.get_strategy_status()
-    
-    def _calculate_average_spread(self) -> float:
-        """Calculate average spread across all symbols"""
-        try:
-            spreads = []
-            for symbol, history in self.spread_history.items():
-                if history:
-                    recent_spreads = [entry['spread'] for entry in history[-10:]]  # Last 10 entries
-                    if recent_spreads:
-                        spreads.extend(recent_spreads)
-            
-            if spreads:
-                return (sum(spreads) / len(spreads)) * 10000  # Convert to pips
-            return 0.0
-            
-        except Exception as e:
-            self.logger.error(f"Error calculating average spread: {str(e)}")
-            return 0.0
+            self.logger.error(f"Error getting market making status: {str(e)}")
+            return await super().get_strategy_status()
