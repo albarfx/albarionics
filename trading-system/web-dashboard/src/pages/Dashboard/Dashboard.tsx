@@ -28,7 +28,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 
 // Services
-import { apiService } from '../../services/api';
+import { apiService } from 'services/api';
 
 // Mock data for charts
 const portfolioData = [

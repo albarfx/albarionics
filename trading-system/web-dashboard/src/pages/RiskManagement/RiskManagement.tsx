@@ -21,7 +21,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 
 // Services
-import { apiService } from '../../services/api';
+import { apiService } from 'services/api';
 
 const RiskManagement: React.FC = () => {
   // Fetch risk data

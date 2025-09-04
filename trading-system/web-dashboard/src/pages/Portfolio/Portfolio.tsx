@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 
 // Services
-import { apiService } from '../../services/api';
+import { apiService } from 'services/api';
 
 // Mock data for charts
 const portfolioAllocation = [

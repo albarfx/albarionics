@@ -6,17 +6,17 @@ import { CssBaseline, Box } from '@mui/material';
 import { SnackbarProvider } from 'notistack';
 
 // Components
-import Layout from './components/Layout/Layout.tsx';
-import Dashboard from './pages/Dashboard/Dashboard.tsx';
-import Strategies from './pages/Strategies/Strategies.tsx';
-import Portfolio from './pages/Portfolio/Portfolio.tsx';
-import RiskManagement from './pages/RiskManagement/RiskManagement.tsx';
-import MarketData from './pages/MarketData/MarketData.tsx';
-import Settings from './pages/Settings/Settings.tsx';
-import Login from './pages/Auth/Login.tsx';
+import Layout from './components/Layout/Layout';
+import Dashboard from './pages/Dashboard/Dashboard';
+import Strategies from './pages/Strategies/Strategies';
+import Portfolio from './pages/Portfolio/Portfolio';
+import RiskManagement from './pages/RiskManagement/RiskManagement';
+import MarketData from './pages/MarketData/MarketData';
+import Settings from './pages/Settings/Settings';
+import Login from './pages/Auth/Login';
 
 // Services
-import { apiService } from './services/api.ts';
+import { apiService } from './services/api';
 
 // Create React Query client
 const queryClient = new QueryClient({

@@ -11,7 +11,7 @@ import {
   Container,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { apiService } from '../../services/api';
+import { apiService } from 'services/api';
 
 const Login: React.FC = () => {
   const [username, setUsername] = useState('');

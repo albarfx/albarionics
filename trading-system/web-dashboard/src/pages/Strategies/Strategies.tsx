@@ -35,8 +35,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSnackbar } from 'notistack';
 
 // Services
-import { apiService } from '../../services/api.ts';
-import { Strategy, CreateStrategyRequest } from '../../types/index.ts';
+import { apiService } from 'services/api';
+import { Strategy, CreateStrategyRequest } from 'types';
 
 const Strategies: React.FC = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);

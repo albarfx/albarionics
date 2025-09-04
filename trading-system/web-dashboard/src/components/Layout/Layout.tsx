@@ -35,7 +35,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
 // Services
-import { apiService } from '../../services/api';
+import { apiService } from 'services/api';
 
 const drawerWidth = 240;
 
