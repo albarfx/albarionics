@@ -599,3 +599,42 @@
 2025-09-04 11:22:47,472 - __main__ - INFO - Deploying market making strategy...
 2025-09-04 11:22:47,519 - __main__ - ERROR - Strategy deployment failed: {"detail":"Internal server error: Record already exists: (sqlalchemy.dialects.postgresql.asyncpg.IntegrityError) <class 'asyncpg.exceptions.UniqueViolationError'>: duplicate key value violates unique constraint \"strategies_name_key\"\nDETAIL:  Key (name)=(Conservative Market Making Test) already exists.\n[SQL: INSERT INTO strategies (id, name, description, strategy_type, parameters, symbols, timeframes, status, max_positions, position_size_method, position_size_value, max_daily_loss, max_drawdown, stop_loss_pct, take_profit_pct, total_trades, winning_trades, losing_trades, total_pnl, max_consecutive_losses, current_consecutive_losses, created_at, updated_at, created_by, last_signal_at, last_trade_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, $5::JSON, $6::JSON, $7::JSON, $8::VARCHAR, $9::INTEGER, $10::VARCHAR, $11::NUMERIC(10, 4), $12::NUMERIC(15, 2), $13::NUMERIC(5, 4), $14::NUMERIC(5, 4), $15::NUMERIC(5, 4), $16::INTEGER, $17::INTEGER, $18::INTEGER, $19::NUMERIC(15, 2), $20::INTEGER, $21::INTEGER, $22::TIMESTAMP WITHOUT TIME ZONE, $23::TIMESTAMP WITHOUT TIME ZONE, $24::VARCHAR, $25::TIMESTAMP WITHOUT TIME ZONE, $26::TIMESTAMP WITHOUT TIME ZONE)]\n[parameters: (UUID('522eab1d-9121-4ebf-9645-7d4b7c6d004b'), 'Conservative Market Making Test', None, 'market_making', '{\"symbols\": [\"EURUSD\"], \"timeframes\": [\"M1\", \"M5\"], \"base_spread_bps\": 2.0, \"max_spread_bps\": 8.0, \"min_spread_bps\": 0.8, \"inventory_limit\": 2.0, \"sk ... (292 characters truncated) ... ime\"], \"ml_confidence_threshold\": 0.6, \"regime_detection_enabled\": true, \"volatility_adjustment_enabled\": true, \"adverse_selection_protection\": true}', '[\"EURUSD\"]', '[\"M1\", \"M5\"]', <StrategyStatus.INACTIVE: 'inactive'>, 10, 'fixed_percent', Decimal('0.02'), None, None, None, None, 0, 0, 0, Decimal('0'), 0, 0, datetime.datetime(2025, 9, 4, 3, 22, 47, 493059), datetime.datetime(2025, 9, 4, 3, 22, 47, 493064), None, None, None)]\n(Background on this error at: https://sqlalche.me/e/20/gkpj)"}
 2025-09-04 11:22:47,520 - __main__ - ERROR - Strategy deployment failed. Aborting test.
+2025-09-04 11:23:24,601 - __main__ - INFO - Loaded configuration: Conservative Market Making Test
+2025-09-04 11:23:24,601 - __main__ - INFO - ================================================================================
+2025-09-04 11:23:24,601 - __main__ - INFO - STARTING MARKET MAKING REAL TRADING TEST
+2025-09-04 11:23:24,601 - __main__ - INFO - ================================================================================
+2025-09-04 11:23:24,601 - __main__ - INFO - Performing pre-flight checks...
+2025-09-04 11:23:24,602 - __main__ - INFO - Checking API Health...
+2025-09-04 11:23:24,629 - __main__ - INFO - [OK] API Health check passed
+2025-09-04 11:23:24,629 - __main__ - INFO - Checking Database Connection...
+2025-09-04 11:23:24,629 - __main__ - INFO - Database check skipped - API is responsive
+2025-09-04 11:23:24,630 - __main__ - INFO - [OK] Database Connection check passed
+2025-09-04 11:23:24,630 - __main__ - INFO - Checking MT5 Connection...
+2025-09-04 11:23:24,630 - __main__ - INFO - MT5 connection check skipped - using demo mode
+2025-09-04 11:23:24,630 - __main__ - INFO - [OK] MT5 Connection check passed
+2025-09-04 11:23:24,630 - __main__ - INFO - Checking Account Balance...
+2025-09-04 11:23:24,630 - __main__ - INFO - Account balance check skipped - demo mode (Required: $2000.00)
+2025-09-04 11:23:24,630 - __main__ - INFO - [OK] Account Balance check passed
+2025-09-04 11:23:24,630 - __main__ - INFO - Checking Market Hours...
+2025-09-04 11:23:24,630 - __main__ - INFO - Market hours check passed
+2025-09-04 11:23:24,630 - __main__ - INFO - [OK] Market Hours check passed
+2025-09-04 11:23:24,631 - __main__ - INFO - Checking Risk Limits...
+2025-09-04 11:23:24,631 - __main__ - INFO - Risk limits validation passed
+2025-09-04 11:23:24,631 - __main__ - INFO - [OK] Risk Limits check passed
+2025-09-04 11:23:24,631 - __main__ - INFO - [OK] All pre-flight checks passed
+2025-09-04 11:23:24,631 - __main__ - INFO - Setting up system for market making test...
+2025-09-04 11:23:24,694 - __main__ - INFO - [OK] System setup completed
+2025-09-04 11:23:24,694 - __main__ - INFO - Deploying market making strategy...
+2025-09-04 11:23:24,737 - __main__ - INFO - [OK] Using existing strategy with ID: f2b971fb-884a-4817-a1a5-4adc8d3fb1ba
+2025-09-04 11:23:24,737 - __main__ - INFO - Starting test phase execution...
+2025-09-04 11:23:24,738 - __main__ - INFO - 
+============================================================
+2025-09-04 11:23:24,738 - __main__ - INFO - STARTING MICRO TESTING
+2025-09-04 11:23:24,738 - __main__ - INFO - ============================================================
+2025-09-04 11:23:24,738 - __main__ - INFO - Phase: Micro Testing
+2025-09-04 11:23:24,739 - __main__ - INFO - Duration: 72 hours
+2025-09-04 11:23:24,739 - __main__ - INFO - Quote Size: 0.01 lots
+2025-09-04 11:23:24,739 - __main__ - INFO - Symbols: EURUSD
+2025-09-04 11:23:24,803 - __main__ - INFO - [OK] Strategy execution started with ID: None
+2025-09-04 11:23:24,804 - __main__ - INFO - Monitoring phase execution until 2025-09-07 03:23:24.738834
+2025-09-04 11:28:25,192 - __main__ - INFO - Progress: Trades=0, P&L=$0.00, Drawdown=0.00%, Uptime=110.0%
