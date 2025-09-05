@@ -932,7 +932,7 @@ void SendPositionUpdates()
    full_data += "\"positions\":" + positions_json;
    full_data += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/positions/sync", full_data);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/positions/sync", full_data);
    
    if(!response.success && DEBUG_MODE)
    {
@@ -966,7 +966,7 @@ void SendTradeTransaction(const MqlTradeTransaction& trans,
    transaction_json += "\"retcode\":" + IntegerToString(result.retcode);
    transaction_json += "}";
    
-   HttpResponse response = g_api_client.Post("/api/v1/transactions", transaction_json);
+   HttpResponse response = g_api_client.Post("/api/v1/trading/transactions", transaction_json);
    
    if(!response.success && DEBUG_MODE)
    {

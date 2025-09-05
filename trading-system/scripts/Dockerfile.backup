@@ -9,7 +9,7 @@ RUN apk add --no-cache \
     bash \
     gzip \
     tar \
-    cron \
+    dcron \
     && rm -rf /var/cache/apk/*
 
 # Create backup user
