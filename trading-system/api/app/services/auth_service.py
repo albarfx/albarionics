@@ -43,7 +43,8 @@ class AuthService(BaseService[User, UserCreate, UserUpdate]):
     """Authentication and authorization service"""
 
     def __init__(self, db: AsyncSession):
-        super().__init__(User, db)
+        super().__init__(User)
+        self.db = db
         self._failed_login_cache: Dict[str, List[datetime]] = {}
         self._max_login_attempts = 5
         self._lockout_duration = timedelta(minutes=30)
@@ -225,12 +226,33 @@ class AuthService(BaseService[User, UserCreate, UserUpdate]):
 
             logger.info(f"User authenticated: {user.email}")
 
+            # Create user response data
+            user_data = {
+                "id": user.id,
+                "email": user.email,
+                "username": user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "full_name": user.full_name,
+                "phone": user.phone,
+                "timezone": user.timezone,
+                "language": user.language,
+                "status": user.status,
+                "is_active": user.is_active,
+                "is_verified": user.is_verified,
+                "is_superuser": user.is_superuser,
+                "roles": user.role_names,
+                "last_login_at": user.last_login_at,
+                "created_at": user.created_at,
+                "updated_at": datetime.utcnow()  # Use current time to avoid greenlet issues
+            }
+
             return LoginResponse(
                 access_token=access_token,
                 refresh_token=refresh_token,
                 token_type="bearer",
                 expires_in=1800,  # 30 minutes
-                user=user,
+                user=user_data,
                 requires_two_factor=False
             )
 

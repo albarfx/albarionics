@@ -20,7 +20,7 @@ class ApiService {
 
   constructor() {
     this.api = axios.create({
-      baseURL: process.env.REACT_APP_API_URL || '/api/v1',
+      baseURL: '/api/v1',
       timeout: 10000,
       headers: {
         'Content-Type': 'application/json',
@@ -273,14 +273,17 @@ class ApiService {
   }
 
   // Authentication API
-  async login(username: string, password: string): Promise<{ token: string; user: any }> {
-    const response: AxiosResponse<{ token: string; user: any }> = await this.api.post('/auth/login', {
-      username,
+  async login(username: string, password: string): Promise<{ access_token: string; user: any }> {
+    // Convert username to email format if needed
+    const email = username.includes('@') ? username : `${username}@trading-system.com`;
+    
+    const response: AxiosResponse<{ access_token: string; user: any }> = await this.api.post('/auth/login', {
+      email: email,
       password,
     });
     
-    if (response.data.token) {
-      localStorage.setItem('auth_token', response.data.token);
+    if (response.data.access_token) {
+      localStorage.setItem('auth_token', response.data.access_token);
     }
     
     return response.data;

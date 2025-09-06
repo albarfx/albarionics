@@ -84,8 +84,8 @@ class TokenManager:
         
         encoded_jwt = jwt.encode(
             to_encode, 
-            settings.SECRET_KEY, 
-            algorithm=settings.ALGORITHM
+            settings.JWT_SECRET_KEY, 
+            algorithm=settings.JWT_ALGORITHM
         )
         
         return encoded_jwt
@@ -112,8 +112,8 @@ class TokenManager:
         
         encoded_jwt = jwt.encode(
             to_encode,
-            settings.SECRET_KEY,
-            algorithm=settings.ALGORITHM
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM
         )
         
         return encoded_jwt
@@ -136,8 +136,8 @@ class TokenManager:
         try:
             payload = jwt.decode(
                 token,
-                settings.SECRET_KEY,
-                algorithms=[settings.ALGORITHM]
+                settings.JWT_SECRET_KEY,
+                algorithms=[settings.JWT_ALGORITHM]
             )
             
             # Verify token type
